@@ -62,6 +62,19 @@ func (c *Client) UpdatePrivateNetwork(ctx context.Context, privateNetworkID stri
 	})
 }
 
+// RequestPrivateNetworkSignIn starts a new sign-in for a FeiLian private
+// network of the current project. Within seconds its status turns
+// needs_sign_in with an approval link in Status.SignIn, valid for about three
+// minutes; a person approves it in Feishu. It requires project admin.
+func (c *Client) RequestPrivateNetworkSignIn(ctx context.Context, privateNetworkID string) (PrivateNetworkView, error) {
+	return projectGeneratedResult[PrivateNetworkView](c, func(projectCID string) (any, error) {
+		return c.portal.Projects.RequestPrivateNetworkSignInContext(ctx, &projects.RequestPrivateNetworkSignInParams{
+			ProjectCid:       projectCID,
+			PrivateNetworkID: strings.TrimSpace(privateNetworkID),
+		}, c.auth)
+	})
+}
+
 // DeletePrivateNetwork removes one private network from the current project.
 // It requires project admin.
 func (c *Client) DeletePrivateNetwork(ctx context.Context, privateNetworkID string) error {

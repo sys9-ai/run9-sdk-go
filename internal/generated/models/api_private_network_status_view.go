@@ -5,6 +5,7 @@ package models
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -30,9 +31,14 @@ type APIPrivateNetworkStatusView struct {
 	// Routes are the address ranges the network reaches.
 	Routes []string `json:"routes"`
 
+	// SignIn is the approval a person can give now; set only while the state is
+	// needs_sign_in and a requested sign-in is waiting.
+	SignIn *APIPrivateNetworkSignInView `json:"sign_in,omitempty"`
+
 	// State is connecting until the gateway reports, and again whenever its
 	// latest report is more than three minutes old.
-	// Enum: ["connecting","connected","failed"]
+	// needs_sign_in is a FeiLian network waiting for a person to sign in.
+	// Enum: ["connecting","connected","failed","needs_sign_in"]
 	State string `json:"state,omitempty"`
 
 	// UpdatedAt is when the gateway last reported; absent before its first report.
@@ -42,6 +48,10 @@ type APIPrivateNetworkStatusView struct {
 // Validate validates this api private network status view
 func (m *APIPrivateNetworkStatusView) Validate(formats strfmt.Registry) error {
 	var res []error
+
+	if err := m.validateSignIn(formats); err != nil {
+		res = append(res, err)
+	}
 
 	if err := m.validateState(formats); err != nil {
 		res = append(res, err)
@@ -53,11 +63,34 @@ func (m *APIPrivateNetworkStatusView) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *APIPrivateNetworkStatusView) validateSignIn(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.SignIn) { // not required
+		return nil
+	}
+
+	if m.SignIn != nil {
+		if err := m.SignIn.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("sign_in")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("sign_in")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 var apiPrivateNetworkStatusViewTypeStatePropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["connecting","connected","failed"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["connecting","connected","failed","needs_sign_in"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -75,6 +108,9 @@ const (
 
 	// APIPrivateNetworkStatusViewStateFailed captures enum value "failed"
 	APIPrivateNetworkStatusViewStateFailed string = "failed"
+
+	// APIPrivateNetworkStatusViewStateNeedsSignIn captures enum value "needs_sign_in"
+	APIPrivateNetworkStatusViewStateNeedsSignIn string = "needs_sign_in"
 )
 
 // prop value enum
@@ -98,8 +134,42 @@ func (m *APIPrivateNetworkStatusView) validateState(formats strfmt.Registry) err
 	return nil
 }
 
-// ContextValidate validates this api private network status view based on context it is used
+// ContextValidate validate this api private network status view based on the context it is used
 func (m *APIPrivateNetworkStatusView) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateSignIn(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *APIPrivateNetworkStatusView) contextValidateSignIn(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.SignIn != nil {
+
+		if typeutils.IsZero(m.SignIn) { // not required
+			return nil
+		}
+
+		if err := m.SignIn.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("sign_in")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("sign_in")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

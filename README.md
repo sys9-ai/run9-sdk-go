@@ -534,8 +534,25 @@ network, err := project.CreatePrivateNetwork(ctx, run9.CreatePrivateNetworkReque
 })
 ```
 
+A FeiLian (飞连) network joins a company's FeiLian VPN instead. It needs only
+the company's enterprise code; a person then approves its sign-in in Feishu,
+and run9 keeps the sign-in so the device reconnects on its own afterwards.
+Only the private address ranges FeiLian routes are used.
+
+```go
+network, err := project.CreatePrivateNetwork(ctx, run9.CreatePrivateNetworkRequest{
+    Name:    "pingcap",
+    Type:    run9.PrivateNetworkTypeFeiLian,
+    FeiLian: &run9.CreatePrivateNetworkFeiLianRequest{EnterpriseCode: "pingcap"},
+})
+network, err = project.RequestPrivateNetworkSignIn(ctx, network.PrivateNetworkID)
+// About 20 seconds later the network's Status.SignIn holds the approval link
+// to open in Feishu, or show as a QR code; it is valid for about three minutes.
+```
+
 `PrivateNetworkView.Status` reports whether the device is `connecting`,
-`connected` or `failed`, and once connected the DNS domains and routes it serves.
+`connected`, `failed` or, for FeiLian, `needs_sign_in`, and once connected the
+DNS domains and routes it serves.
 `BoxView.PrivateNetwork` names the network a running Box uses. Creating,
 updating and deleting require project admin; members can list and inspect. A
 deployment without a private network gateway refuses creation with

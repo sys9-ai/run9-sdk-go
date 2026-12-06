@@ -58,6 +58,44 @@ func TestClientCreatePrivateNetworkSendsTailscaleConfigAndDecodesStatus(t *testi
 	}, view)
 }
 
+func TestClientCreatesAFeiLianNetworkAndRequestsItsSignIn(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		switch r.URL.Path {
+		case "/projects/default/private-networks":
+			require.Equal(t, http.MethodPost, r.Method)
+			require.JSONEq(t, `{"name":"pingcap","type":"feilian","tailscale":{"tags":null},"feilian":{"enterprise_code":"pingcap"}}`, string(body))
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, err = io.WriteString(w, `{"private_network_id":"pnet1","name":"pingcap","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"pingcap"},"status":{"state":"needs_sign_in","dns_domains":[],"routes":[]}}`)
+			require.NoError(t, err)
+		case "/projects/default/private-networks/pnet1/sign-in":
+			require.Equal(t, http.MethodPost, r.Method)
+			w.Header().Set("Content-Type", "application/json")
+			_, err = io.WriteString(w, `{"private_network_id":"pnet1","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"pingcap"},"status":{"state":"needs_sign_in","dns_domains":[],"routes":[],"sign_in":{"url":"https://applink.feishu.cn/x","expires_at":"2026-12-06T05:00:00Z"}}}`)
+			require.NoError(t, err)
+		default:
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client := newProjectTestClient(t, server.URL, "default")
+
+	created, err := client.CreatePrivateNetwork(context.Background(), CreatePrivateNetworkRequest{
+		Name:    "pingcap",
+		Type:    PrivateNetworkTypeFeiLian,
+		FeiLian: &CreatePrivateNetworkFeiLianRequest{EnterpriseCode: "pingcap"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, &PrivateNetworkFeiLianView{EnterpriseCode: "pingcap"}, created.FeiLian)
+	require.Equal(t, PrivateNetworkStateNeedsSignIn, created.Status.State)
+
+	view, err := client.RequestPrivateNetworkSignIn(context.Background(), "pnet1")
+	require.NoError(t, err)
+	require.Equal(t, &PrivateNetworkSignIn{URL: "https://applink.feishu.cn/x", ExpiresAt: time.Date(2026, 12, 6, 5, 0, 0, 0, time.UTC)}, view.Status.SignIn)
+}
+
 func TestClientUpdatePrivateNetworkSendsOnlyTheSetFields(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/projects/default/private-networks/pnet1", r.URL.Path)

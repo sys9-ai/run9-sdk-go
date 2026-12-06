@@ -142,6 +142,12 @@ type ClientService interface {
 	// RemoveProjectMemberContext remove a project member.
 	RemoveProjectMemberContext(ctx context.Context, params *RemoveProjectMemberParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemoveProjectMemberOK, error)
 
+	// RequestPrivateNetworkSignIn request a fei lian sign in.
+	RequestPrivateNetworkSignIn(params *RequestPrivateNetworkSignInParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequestPrivateNetworkSignInOK, error)
+
+	// RequestPrivateNetworkSignInContext request a fei lian sign in.
+	RequestPrivateNetworkSignInContext(ctx context.Context, params *RequestPrivateNetworkSignInParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequestPrivateNetworkSignInOK, error)
+
 	// UpdatePrivateNetwork update a private network.
 	UpdatePrivateNetwork(params *UpdatePrivateNetworkParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UpdatePrivateNetworkOK, error)
 
@@ -1116,6 +1122,77 @@ func (a *Client) RemoveProjectMemberContext(ctx context.Context, params *RemoveP
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for removeProjectMember: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+RequestPrivateNetworkSignInrequests a fei lian sign in.
+
+Requires project admin. The gateway starts a new sign-in for the FeiLian network; its approval link appears in status.sign_in within seconds and is valid for about three minutes..
+
+This method does not support injected context.
+However, timeout and opentracing contexts are honored whenever enabled.
+
+If you need to pass a specific context, use [Client.RequestPrivateNetworkSignInContext] instead.
+*/
+func (a *Client) RequestPrivateNetworkSignIn(params *RequestPrivateNetworkSignInParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequestPrivateNetworkSignInOK, error) {
+	var ctx context.Context
+	if params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RequestPrivateNetworkSignInContext(ctx, params, authInfo, opts...)
+}
+
+/*
+RequestPrivateNetworkSignInContextrequests a fei lian sign in.
+
+Requires project admin. The gateway starts a new sign-in for the FeiLian network; its approval link appears in status.sign_in within seconds and is valid for about three minutes..
+
+Do not use the deprecated [RequestPrivateNetworkSignInParams.Context] with this method: it would be ignored.
+*/
+func (a *Client) RequestPrivateNetworkSignInContext(ctx context.Context, params *RequestPrivateNetworkSignInParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequestPrivateNetworkSignInOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRequestPrivateNetworkSignInParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "requestPrivateNetworkSignIn",
+		Method:             "POST",
+		PathPattern:        "/projects/{project_cid}/private-networks/{private_network_id}/sign-in",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &RequestPrivateNetworkSignInReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RequestPrivateNetworkSignInOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for requestPrivateNetworkSignIn: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

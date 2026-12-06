@@ -20,6 +20,9 @@ type CreatePrivateNetworkPayload struct {
 	// BoxLabel limits the network to Boxes carrying this label; it cannot change.
 	BoxLabel *APIBoxLabel `json:"box_label,omitempty"`
 
+	// feilian
+	Feilian *APICreatePrivateNetworkFeiLianPayload `json:"feilian,omitempty"`
+
 	// Hostname is the device name in the tailnet, under the same rule as name.
 	// Defaults to name.
 	Hostname string `json:"hostname,omitempty"`
@@ -45,6 +48,10 @@ func (m *CreatePrivateNetworkPayload) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateBoxLabel(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateFeilian(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -76,6 +83,29 @@ func (m *CreatePrivateNetworkPayload) validateBoxLabel(formats strfmt.Registry) 
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("box_label")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *CreatePrivateNetworkPayload) validateFeilian(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Feilian) { // not required
+		return nil
+	}
+
+	if m.Feilian != nil {
+		if err := m.Feilian.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("feilian")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("feilian")
 			}
 
 			return err
@@ -137,6 +167,10 @@ func (m *CreatePrivateNetworkPayload) ContextValidate(ctx context.Context, forma
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateFeilian(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateTailscale(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -167,6 +201,31 @@ func (m *CreatePrivateNetworkPayload) contextValidateBoxLabel(ctx context.Contex
 			ce := new(errors.CompositeError)
 			if stderrors.As(err, &ce) {
 				return ce.ValidateName("box_label")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *CreatePrivateNetworkPayload) contextValidateFeilian(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Feilian != nil {
+
+		if typeutils.IsZero(m.Feilian) { // not required
+			return nil
+		}
+
+		if err := m.Feilian.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("feilian")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("feilian")
 			}
 
 			return err

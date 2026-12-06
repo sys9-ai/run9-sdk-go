@@ -29,6 +29,9 @@ const (
 
 	// APIPrivateNetworkTypeTailscale captures enum value "tailscale"
 	APIPrivateNetworkTypeTailscale APIPrivateNetworkType = "tailscale"
+
+	// APIPrivateNetworkTypeFeilian captures enum value "feilian"
+	APIPrivateNetworkTypeFeilian APIPrivateNetworkType = "feilian"
 )
 
 // for schema
@@ -36,7 +39,7 @@ var apiPrivateNetworkTypeEnum []any
 
 func init() {
 	var res []APIPrivateNetworkType
-	if err := json.Unmarshal([]byte(`["tailscale"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["tailscale","feilian"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

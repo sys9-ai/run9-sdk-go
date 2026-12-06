@@ -23,6 +23,9 @@ type APIPrivateNetworkView struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
+	// FeiLian is set for a FeiLian network.
+	Feilian *APIPrivateNetworkFeiLianView `json:"feilian,omitempty"`
+
 	// Hostname is the device name the network asks for in the tailnet.
 	Hostname string `json:"hostname,omitempty"`
 
@@ -42,8 +45,10 @@ type APIPrivateNetworkView struct {
 	// status
 	Status *APIPrivateNetworkStatusView `json:"status,omitempty"`
 
-	// tailscale
-	Tailscale *APIPrivateNetworkTailscaleView `json:"tailscale,omitempty"`
+	// Tailscale holds no tags for a FeiLian network.
+	Tailscale struct {
+		APIPrivateNetworkTailscaleView
+	} `json:"tailscale,omitempty"`
 
 	// type
 	Type APIPrivateNetworkType `json:"type,omitempty"`
@@ -57,6 +62,10 @@ func (m *APIPrivateNetworkView) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateBoxLabel(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateFeilian(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -101,6 +110,29 @@ func (m *APIPrivateNetworkView) validateBoxLabel(formats strfmt.Registry) error 
 	return nil
 }
 
+func (m *APIPrivateNetworkView) validateFeilian(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Feilian) { // not required
+		return nil
+	}
+
+	if m.Feilian != nil {
+		if err := m.Feilian.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("feilian")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("feilian")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (m *APIPrivateNetworkView) validateStatus(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Status) { // not required
 		return nil
@@ -127,21 +159,6 @@ func (m *APIPrivateNetworkView) validateStatus(formats strfmt.Registry) error {
 func (m *APIPrivateNetworkView) validateTailscale(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Tailscale) { // not required
 		return nil
-	}
-
-	if m.Tailscale != nil {
-		if err := m.Tailscale.Validate(formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("tailscale")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("tailscale")
-			}
-
-			return err
-		}
 	}
 
 	return nil
@@ -173,6 +190,10 @@ func (m *APIPrivateNetworkView) ContextValidate(ctx context.Context, formats str
 	var res []error
 
 	if err := m.contextValidateBoxLabel(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateFeilian(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -219,6 +240,31 @@ func (m *APIPrivateNetworkView) contextValidateBoxLabel(ctx context.Context, for
 	return nil
 }
 
+func (m *APIPrivateNetworkView) contextValidateFeilian(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Feilian != nil {
+
+		if typeutils.IsZero(m.Feilian) { // not required
+			return nil
+		}
+
+		if err := m.Feilian.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("feilian")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("feilian")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (m *APIPrivateNetworkView) contextValidateStatus(ctx context.Context, formats strfmt.Registry) error {
 
 	if m.Status != nil {
@@ -245,26 +291,6 @@ func (m *APIPrivateNetworkView) contextValidateStatus(ctx context.Context, forma
 }
 
 func (m *APIPrivateNetworkView) contextValidateTailscale(ctx context.Context, formats strfmt.Registry) error {
-
-	if m.Tailscale != nil {
-
-		if typeutils.IsZero(m.Tailscale) { // not required
-			return nil
-		}
-
-		if err := m.Tailscale.ContextValidate(ctx, formats); err != nil {
-			ve := new(errors.Validation)
-			if stderrors.As(err, &ve) {
-				return ve.ValidateName("tailscale")
-			}
-			ce := new(errors.CompositeError)
-			if stderrors.As(err, &ce) {
-				return ce.ValidateName("tailscale")
-			}
-
-			return err
-		}
-	}
 
 	return nil
 }

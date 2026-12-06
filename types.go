@@ -283,6 +283,9 @@ type PrivateNetworkType string
 const (
 	// PrivateNetworkTypeTailscale joins a Tailscale tailnet.
 	PrivateNetworkTypeTailscale PrivateNetworkType = "tailscale"
+	// PrivateNetworkTypeFeiLian joins a company's FeiLian (飞连) VPN once a
+	// person approves its sign-in; see RequestPrivateNetworkSignIn.
+	PrivateNetworkTypeFeiLian PrivateNetworkType = "feilian"
 )
 
 // PrivateNetworkState is the state of a private network's device.
@@ -297,6 +300,10 @@ const (
 	PrivateNetworkStateConnected PrivateNetworkState = "connected"
 	// PrivateNetworkStateFailed means the device could not join; Message says why.
 	PrivateNetworkStateFailed PrivateNetworkState = "failed"
+	// PrivateNetworkStateNeedsSignIn means a FeiLian network has no sign-in it
+	// can use. RequestPrivateNetworkSignIn starts one, whose approval link then
+	// appears in PrivateNetworkStatusView.SignIn.
+	PrivateNetworkStateNeedsSignIn PrivateNetworkState = "needs_sign_in"
 )
 
 // PrivateNetworkView describes one private network: a device run9 runs in the
@@ -307,9 +314,12 @@ type PrivateNetworkView struct {
 	ProjectID        string `json:"project_id"`
 	Name             string `json:"name"`
 	// Hostname is the device name the network asks for in the tailnet.
-	Hostname  string                      `json:"hostname"`
-	Type      PrivateNetworkType          `json:"type"`
+	Hostname string             `json:"hostname"`
+	Type     PrivateNetworkType `json:"type"`
+	// Tailscale holds no tags for a FeiLian network.
 	Tailscale PrivateNetworkTailscaleView `json:"tailscale"`
+	// FeiLian is set for a FeiLian network.
+	FeiLian *PrivateNetworkFeiLianView `json:"feilian,omitempty"`
 	// BoxLabel is set when the network only applies to Boxes carrying this label.
 	BoxLabel *BoxLabel `json:"box_label,omitempty"`
 	// Priority picks the network a managed Box uses when several match it:
@@ -327,6 +337,20 @@ type PrivateNetworkTailscaleView struct {
 	Tags []string `json:"tags"`
 }
 
+// PrivateNetworkFeiLianView is the FeiLian configuration of a private network.
+type PrivateNetworkFeiLianView struct {
+	// EnterpriseCode is the company code the FeiLian client asks for.
+	EnterpriseCode string `json:"enterprise_code"`
+}
+
+// PrivateNetworkSignIn is a FeiLian sign-in waiting for a person's approval.
+type PrivateNetworkSignIn struct {
+	// URL is opened in Feishu, or shown as a QR code to scan with it, to
+	// approve the sign-in as the approving person's account.
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 // PrivateNetworkStatusView is the latest report on a private network's device.
 type PrivateNetworkStatusView struct {
 	State PrivateNetworkState `json:"state"`
@@ -339,6 +363,9 @@ type PrivateNetworkStatusView struct {
 	DNSDomains []string `json:"dns_domains"`
 	// Routes are the address ranges the network reaches.
 	Routes []string `json:"routes"`
+	// SignIn is set while State is needs_sign_in and a requested FeiLian
+	// sign-in is waiting for approval.
+	SignIn *PrivateNetworkSignIn `json:"sign_in,omitempty"`
 	// UpdatedAt is when the device was last reported on; nil before the first report.
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 }
@@ -354,6 +381,8 @@ type CreatePrivateNetworkRequest struct {
 	Type     PrivateNetworkType `json:"type"`
 	// Tailscale configures the device when Type is PrivateNetworkTypeTailscale.
 	Tailscale CreatePrivateNetworkTailscaleRequest `json:"tailscale"`
+	// FeiLian configures the device when Type is PrivateNetworkTypeFeiLian.
+	FeiLian *CreatePrivateNetworkFeiLianRequest `json:"feilian,omitempty"`
 	// BoxLabel limits the network to managed Boxes carrying this label. Nil
 	// applies it to every managed Box in the project. It cannot be changed later.
 	BoxLabel *BoxLabel `json:"box_label,omitempty"`
@@ -372,6 +401,14 @@ type CreatePrivateNetworkTailscaleRequest struct {
 	OAuthClientSecret string `json:"oauth_client_secret"`
 	// Tags are the device's tags, at least one, each "tag:name".
 	Tags []string `json:"tags"`
+}
+
+// CreatePrivateNetworkFeiLianRequest is the FeiLian configuration of a new
+// private network.
+type CreatePrivateNetworkFeiLianRequest struct {
+	// EnterpriseCode is the company code the FeiLian client asks for, such as
+	// "pingcap".
+	EnterpriseCode string `json:"enterprise_code"`
 }
 
 // UpdatePrivateNetworkRequest changes one private network. Changing Hostname

@@ -53,6 +53,7 @@ operations=(
   createPrivateNetwork
   updatePrivateNetwork
   deletePrivateNetwork
+  requestPrivateNetworkSignIn
   createBox
   listBoxes
   getBox
