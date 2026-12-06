@@ -541,9 +541,9 @@ Only the private address ranges FeiLian routes are used.
 
 ```go
 network, err := project.CreatePrivateNetwork(ctx, run9.CreatePrivateNetworkRequest{
-    Name:    "pingcap",
+    Name:    "example-corp",
     Type:    run9.PrivateNetworkTypeFeiLian,
-    FeiLian: &run9.CreatePrivateNetworkFeiLianRequest{EnterpriseCode: "pingcap"},
+    FeiLian: &run9.CreatePrivateNetworkFeiLianRequest{EnterpriseCode: "example-corp"},
 })
 network, err = project.RequestPrivateNetworkSignIn(ctx, network.PrivateNetworkID)
 // About 20 seconds later the network's Status.SignIn holds the approval link

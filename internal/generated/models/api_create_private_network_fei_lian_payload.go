@@ -14,7 +14,7 @@ import (
 // swagger:model api.CreatePrivateNetworkFeiLianPayload
 type APICreatePrivateNetworkFeiLianPayload struct {
 
-	// EnterpriseCode is the company code the FeiLian client asks for, such as "pingcap".
+	// EnterpriseCode is the company code the FeiLian client asks for, such as "example-corp".
 	EnterpriseCode string `json:"enterprise_code,omitempty"`
 }
 

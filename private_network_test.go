@@ -65,15 +65,15 @@ func TestClientCreatesAFeiLianNetworkAndRequestsItsSignIn(t *testing.T) {
 		switch r.URL.Path {
 		case "/projects/default/private-networks":
 			require.Equal(t, http.MethodPost, r.Method)
-			require.JSONEq(t, `{"name":"pingcap","type":"feilian","tailscale":{"tags":null},"feilian":{"enterprise_code":"pingcap"}}`, string(body))
+			require.JSONEq(t, `{"name":"example-corp","type":"feilian","tailscale":{"tags":null},"feilian":{"enterprise_code":"example-corp"}}`, string(body))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
-			_, err = io.WriteString(w, `{"private_network_id":"pnet1","name":"pingcap","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"pingcap"},"status":{"state":"needs_sign_in","dns_domains":[],"routes":[]}}`)
+			_, err = io.WriteString(w, `{"private_network_id":"pnet1","name":"example-corp","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"example-corp"},"status":{"state":"needs_sign_in","dns_domains":[],"routes":[]}}`)
 			require.NoError(t, err)
 		case "/projects/default/private-networks/pnet1/sign-in":
 			require.Equal(t, http.MethodPost, r.Method)
 			w.Header().Set("Content-Type", "application/json")
-			_, err = io.WriteString(w, `{"private_network_id":"pnet1","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"pingcap"},"status":{"state":"needs_sign_in","dns_domains":[],"routes":[],"sign_in":{"url":"https://applink.feishu.cn/x","expires_at":"2026-12-06T05:00:00Z"}}}`)
+			_, err = io.WriteString(w, `{"private_network_id":"pnet1","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"example-corp"},"status":{"state":"needs_sign_in","dns_domains":[],"routes":[],"sign_in":{"url":"https://applink.feishu.cn/x","expires_at":"2026-12-06T05:00:00Z"}}}`)
 			require.NoError(t, err)
 		default:
 			t.Fatalf("unexpected path %s", r.URL.Path)
@@ -83,12 +83,12 @@ func TestClientCreatesAFeiLianNetworkAndRequestsItsSignIn(t *testing.T) {
 	client := newProjectTestClient(t, server.URL, "default")
 
 	created, err := client.CreatePrivateNetwork(context.Background(), CreatePrivateNetworkRequest{
-		Name:    "pingcap",
+		Name:    "example-corp",
 		Type:    PrivateNetworkTypeFeiLian,
-		FeiLian: &CreatePrivateNetworkFeiLianRequest{EnterpriseCode: "pingcap"},
+		FeiLian: &CreatePrivateNetworkFeiLianRequest{EnterpriseCode: "example-corp"},
 	})
 	require.NoError(t, err)
-	require.Equal(t, &PrivateNetworkFeiLianView{EnterpriseCode: "pingcap"}, created.FeiLian)
+	require.Equal(t, &PrivateNetworkFeiLianView{EnterpriseCode: "example-corp"}, created.FeiLian)
 	require.Equal(t, PrivateNetworkStateNeedsSignIn, created.Status.State)
 
 	view, err := client.RequestPrivateNetworkSignIn(context.Background(), "pnet1")

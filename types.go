@@ -407,7 +407,7 @@ type CreatePrivateNetworkTailscaleRequest struct {
 // private network.
 type CreatePrivateNetworkFeiLianRequest struct {
 	// EnterpriseCode is the company code the FeiLian client asks for, such as
-	// "pingcap".
+	// "example-corp".
 	EnterpriseCode string `json:"enterprise_code"`
 }
 

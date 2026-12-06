@@ -749,7 +749,7 @@ definitions:
     properties:
       enterprise_code:
         description: EnterpriseCode is the company code the FeiLian client asks for,
-          such as "pingcap".
+          such as "example-corp".
         type: string
     type: object
   api.CreatePrivateNetworkTailscalePayload:
@@ -2202,7 +2202,6 @@ definitions:
 host: api.run.sys9.ai
 info:
   contact:
-    email: h@pingcap.com
     name: run9
     url: https://run.sys9.ai
   description: |-
