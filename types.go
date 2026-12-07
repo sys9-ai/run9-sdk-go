@@ -354,7 +354,8 @@ type PrivateNetworkSignIn struct {
 // PrivateNetworkStatusView is the latest report on a private network's device.
 type PrivateNetworkStatusView struct {
 	State PrivateNetworkState `json:"state"`
-	// Message says why State is failed.
+	// Message says why State is failed, or why a connecting network has not
+	// connected yet while the gateway keeps trying.
 	Message string `json:"message,omitempty"`
 	// Hostname is the device's full name in the tailnet; it may carry a
 	// suffix when the requested hostname was taken.

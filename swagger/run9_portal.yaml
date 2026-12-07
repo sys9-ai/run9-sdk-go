@@ -1372,7 +1372,10 @@ definitions:
         description: Hostname is the device's full name in the tailnet.
         type: string
       message:
-        description: Message says why the state is failed.
+        description: |-
+          Message says why the state is failed, or, from the gateway's latest
+          report, why a connecting network has not connected yet while the
+          gateway keeps trying.
         type: string
       routes:
         description: Routes are the address ranges the network reaches.

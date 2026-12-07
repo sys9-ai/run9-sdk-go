@@ -25,7 +25,9 @@ type APIPrivateNetworkStatusView struct {
 	// Hostname is the device's full name in the tailnet.
 	Hostname string `json:"hostname,omitempty"`
 
-	// Message says why the state is failed.
+	// Message says why the state is failed, or, from the gateway's latest
+	// report, why a connecting network has not connected yet while the
+	// gateway keeps trying.
 	Message string `json:"message,omitempty"`
 
 	// Routes are the address ranges the network reaches.
