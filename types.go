@@ -150,6 +150,9 @@ type APIKeyView struct {
 	CreatedAt         time.Time `json:"created_at"`
 	ExpiresAt         time.Time `json:"expires_at,omitempty"`
 	NoExpire          bool      `json:"no_expire"`
+	// LastUsedAt is when this key last authenticated a request, accurate to
+	// one minute. It is nil when the key has never been used.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
 // CreatedAPIKeyView describes a newly created API key, including its secret key.

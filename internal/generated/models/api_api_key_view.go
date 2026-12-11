@@ -35,6 +35,10 @@ type APIAPIKeyView struct {
 	// expires at
 	ExpiresAt string `json:"expires_at,omitempty"`
 
+	// LastUsedAt is when this key last authenticated a request, accurate to
+	// one minute. Omitted when the key has never been used.
+	LastUsedAt string `json:"last_used_at,omitempty"`
+
 	// no expire
 	NoExpire bool `json:"no_expire,omitempty"`
 
