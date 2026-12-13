@@ -344,6 +344,9 @@ type PrivateNetworkTailscaleView struct {
 type PrivateNetworkFeiLianView struct {
 	// EnterpriseCode is the company code the FeiLian client asks for.
 	EnterpriseCode string `json:"enterprise_code"`
+	// Node is the name of the FeiLian node the network connects through;
+	// empty lets FeiLian's first available node serve.
+	Node string `json:"node"`
 }
 
 // PrivateNetworkSignIn is a FeiLian sign-in waiting for a person's approval.
@@ -367,6 +370,13 @@ type PrivateNetworkStatusView struct {
 	DNSDomains []string `json:"dns_domains"`
 	// Routes are the address ranges the network reaches.
 	Routes []string `json:"routes"`
+	// Nodes are the names of the nodes FeiLian last offered a FeiLian
+	// network's device, in FeiLian's order; empty until the device first signs in.
+	// run9 asks FeiLian again every few minutes while connected, as it does
+	// for DNSDomains and Routes.
+	Nodes []string `json:"nodes"`
+	// Node is the name of the FeiLian node the device is connected through.
+	Node string `json:"node,omitempty"`
 	// SignIn is set while State is needs_sign_in and a requested FeiLian
 	// sign-in is waiting for approval.
 	SignIn *PrivateNetworkSignIn `json:"sign_in,omitempty"`
@@ -413,16 +423,32 @@ type CreatePrivateNetworkFeiLianRequest struct {
 	// EnterpriseCode is the company code the FeiLian client asks for, such as
 	// "example-corp".
 	EnterpriseCode string `json:"enterprise_code"`
+	// Node is the name of the FeiLian node to connect through, one of
+	// PrivateNetworkStatusView.Nodes. Empty lets FeiLian's first available
+	// node serve.
+	Node string `json:"node,omitempty"`
 }
 
-// UpdatePrivateNetworkRequest changes one private network. Changing Hostname
-// or tags makes its device rejoin, dropping connections through it; changing
-// only the secret keeps the device.
+// UpdatePrivateNetworkRequest changes one private network. Changing Hostname,
+// tags or the FeiLian node makes its device rejoin, dropping connections
+// through it, a FeiLian device with its kept sign-in; changing only the
+// secret keeps the device.
 type UpdatePrivateNetworkRequest struct {
 	// Hostname replaces the device name when non-nil.
 	Hostname *string `json:"hostname,omitempty"`
 	// Tailscale changes the set Tailscale fields when non-nil.
 	Tailscale *UpdatePrivateNetworkTailscaleRequest `json:"tailscale,omitempty"`
+	// FeiLian changes the set FeiLian fields when non-nil.
+	FeiLian *UpdatePrivateNetworkFeiLianRequest `json:"feilian,omitempty"`
+}
+
+// UpdatePrivateNetworkFeiLianRequest changes the FeiLian configuration of a
+// private network.
+type UpdatePrivateNetworkFeiLianRequest struct {
+	// Node replaces the FeiLian node when non-nil: the name of one of
+	// PrivateNetworkStatusView.Nodes, or empty to let FeiLian's first
+	// available node serve.
+	Node *string `json:"node,omitempty"`
 }
 
 // UpdatePrivateNetworkTailscaleRequest changes the Tailscale configuration of

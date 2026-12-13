@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,4 +171,32 @@ func TestClientDecodesTheBoxPrivateNetwork(t *testing.T) {
 	box, err := newProjectTestClient(t, server.URL, "default").GetBox(context.Background(), "box-a")
 	require.NoError(t, err)
 	require.Equal(t, "pnet1", box.PrivateNetwork)
+}
+
+func TestClientChoosesAFeiLianNode(t *testing.T) {
+	var bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/projects/default/private-networks/pnet1", r.URL.Path)
+		require.Equal(t, http.MethodPatch, r.Method)
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		bodies = append(bodies, strings.TrimSpace(string(body)))
+		w.Header().Set("Content-Type", "application/json")
+		_, err = io.WriteString(w, `{"private_network_id":"pnet1","type":"feilian","tailscale":{"tags":[]},"feilian":{"enterprise_code":"example-corp","node":"CN2-KS"},"status":{"state":"connected","dns_domains":[],"routes":[],"nodes":["JP1-UC","CN2-KS"],"node":"JP1-UC"}}`)
+		require.NoError(t, err)
+	}))
+	defer server.Close()
+	client := newProjectTestClient(t, server.URL, "default")
+
+	node := "CN2-KS"
+	view, err := client.UpdatePrivateNetwork(context.Background(), "pnet1", UpdatePrivateNetworkRequest{FeiLian: &UpdatePrivateNetworkFeiLianRequest{Node: &node}})
+	require.NoError(t, err)
+	require.Equal(t, &PrivateNetworkFeiLianView{EnterpriseCode: "example-corp", Node: "CN2-KS"}, view.FeiLian)
+	require.Equal(t, []string{"JP1-UC", "CN2-KS"}, view.Status.Nodes)
+	require.Equal(t, "JP1-UC", view.Status.Node)
+
+	automatic := ""
+	_, err = client.UpdatePrivateNetwork(context.Background(), "pnet1", UpdatePrivateNetworkRequest{FeiLian: &UpdatePrivateNetworkFeiLianRequest{Node: &automatic}})
+	require.NoError(t, err)
+	require.Equal(t, []string{`{"feilian":{"node":"CN2-KS"}}`, `{"feilian":{"node":""}}`}, bodies, "an empty node is sent to let FeiLian choose")
 }

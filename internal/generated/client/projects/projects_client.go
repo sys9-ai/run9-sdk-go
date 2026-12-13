@@ -1199,7 +1199,7 @@ func (a *Client) RequestPrivateNetworkSignInContext(ctx context.Context, params 
 /*
 UpdatePrivateNetworkupdates a private network.
 
-Requires project admin. Changing hostname or tags makes the network's device rejoin with them; changing only the secret keeps it..
+Requires project admin. Changing hostname, tags or the FeiLian node makes the network's device rejoin with them, a FeiLian device with its kept sign-in; changing only the secret keeps it..
 
 This method does not support injected context.
 However, timeout and opentracing contexts are honored whenever enabled.
@@ -1220,7 +1220,7 @@ func (a *Client) UpdatePrivateNetwork(params *UpdatePrivateNetworkParams, authIn
 /*
 UpdatePrivateNetworkContextupdates a private network.
 
-Requires project admin. Changing hostname or tags makes the network's device rejoin with them; changing only the secret keeps it..
+Requires project admin. Changing hostname, tags or the FeiLian node makes the network's device rejoin with them, a FeiLian device with its kept sign-in; changing only the secret keeps it..
 
 Do not use the deprecated [UpdatePrivateNetworkParams.Context] with this method: it would be ignored.
 */

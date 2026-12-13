@@ -16,6 +16,10 @@ type APIPrivateNetworkFeiLianView struct {
 
 	// EnterpriseCode is the company code the FeiLian client asks for.
 	EnterpriseCode string `json:"enterprise_code,omitempty"`
+
+	// Node is the name of the FeiLian node the network connects through,
+	// one of status.nodes; empty lets FeiLian's first available node serve.
+	Node string `json:"node,omitempty"`
 }
 
 // Validate validates this api private network fei lian view

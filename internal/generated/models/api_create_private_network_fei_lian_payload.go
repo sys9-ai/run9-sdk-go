@@ -16,6 +16,10 @@ type APICreatePrivateNetworkFeiLianPayload struct {
 
 	// EnterpriseCode is the company code the FeiLian client asks for, such as "example-corp".
 	EnterpriseCode string `json:"enterprise_code,omitempty"`
+
+	// Node is the name of the FeiLian node to connect through, one of
+	// status.nodes; empty lets FeiLian's first available node serve.
+	Node string `json:"node,omitempty"`
 }
 
 // Validate validates this api create private network fei lian payload

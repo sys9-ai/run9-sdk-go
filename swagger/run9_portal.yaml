@@ -441,6 +441,10 @@ definitions:
     type: object
   UpdatePrivateNetworkPayload:
     properties:
+      feilian:
+        allOf:
+        - $ref: '#/definitions/api.UpdatePrivateNetworkFeiLianPayload'
+        x-nullable: true
       hostname:
         type: string
         x-nullable: true
@@ -755,6 +759,11 @@ definitions:
       enterprise_code:
         description: EnterpriseCode is the company code the FeiLian client asks for,
           such as "example-corp".
+        type: string
+      node:
+        description: |-
+          Node is the name of the FeiLian node to connect through, one of
+          status.nodes; empty lets FeiLian's first available node serve.
         type: string
     type: object
   api.CreatePrivateNetworkTailscalePayload:
@@ -1356,6 +1365,11 @@ definitions:
       enterprise_code:
         description: EnterpriseCode is the company code the FeiLian client asks for.
         type: string
+      node:
+        description: |-
+          Node is the name of the FeiLian node the network connects through,
+          one of status.nodes; empty lets FeiLian's first available node serve.
+        type: string
     type: object
   api.PrivateNetworkSignInView:
     properties:
@@ -1382,6 +1396,19 @@ definitions:
           report, why a connecting network has not connected yet while the
           gateway keeps trying.
         type: string
+      node:
+        description: Node is the name of the FeiLian node the device is connected
+          through.
+        type: string
+      nodes:
+        description: |-
+          Nodes are the names of the nodes FeiLian last offered the device, in
+          FeiLian's order: empty for Tailscale and before a FeiLian device first
+          signs in. The gateway asks FeiLian again every few minutes while
+          connected.
+        items:
+          type: string
+        type: array
       routes:
         description: Routes are the address ranges the network reaches.
         items:
@@ -1953,6 +1980,15 @@ definitions:
     x-enum-varnames:
     - SubscriptionTierFree
     - SubscriptionTierStarter
+  api.UpdatePrivateNetworkFeiLianPayload:
+    properties:
+      node:
+        description: |-
+          Node is the name of the FeiLian node to connect through, one of
+          status.nodes; empty lets FeiLian's first available node serve.
+        type: string
+        x-nullable: true
+    type: object
   api.UpdatePrivateNetworkTailscalePayload:
     properties:
       oauth_client_secret:
@@ -3754,8 +3790,9 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Requires project admin. Changing hostname or tags makes the network's
-        device rejoin with them; changing only the secret keeps it.
+      description: Requires project admin. Changing hostname, tags or the FeiLian
+        node makes the network's device rejoin with them, a FeiLian device with its
+        kept sign-in; changing only the secret keeps it.
       operationId: updatePrivateNetwork
       parameters:
       - description: Request body

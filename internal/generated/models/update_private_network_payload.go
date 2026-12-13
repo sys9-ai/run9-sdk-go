@@ -17,6 +17,9 @@ import (
 // swagger:model UpdatePrivateNetworkPayload
 type UpdatePrivateNetworkPayload struct {
 
+	// feilian
+	Feilian *APIUpdatePrivateNetworkFeiLianPayload `json:"feilian,omitempty"`
+
 	// hostname
 	Hostname *string `json:"hostname,omitempty"`
 
@@ -28,6 +31,10 @@ type UpdatePrivateNetworkPayload struct {
 func (m *UpdatePrivateNetworkPayload) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateFeilian(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateTailscale(formats); err != nil {
 		res = append(res, err)
 	}
@@ -35,6 +42,29 @@ func (m *UpdatePrivateNetworkPayload) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *UpdatePrivateNetworkPayload) validateFeilian(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Feilian) { // not required
+		return nil
+	}
+
+	if m.Feilian != nil {
+		if err := m.Feilian.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("feilian")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("feilian")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -65,6 +95,10 @@ func (m *UpdatePrivateNetworkPayload) validateTailscale(formats strfmt.Registry)
 func (m *UpdatePrivateNetworkPayload) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateFeilian(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateTailscale(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -72,6 +106,31 @@ func (m *UpdatePrivateNetworkPayload) ContextValidate(ctx context.Context, forma
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *UpdatePrivateNetworkPayload) contextValidateFeilian(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Feilian != nil {
+
+		if typeutils.IsZero(m.Feilian) { // not required
+			return nil
+		}
+
+		if err := m.Feilian.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("feilian")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("feilian")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

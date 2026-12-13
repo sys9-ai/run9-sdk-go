@@ -30,6 +30,15 @@ type APIPrivateNetworkStatusView struct {
 	// gateway keeps trying.
 	Message string `json:"message,omitempty"`
 
+	// Node is the name of the FeiLian node the device is connected through.
+	Node string `json:"node,omitempty"`
+
+	// Nodes are the names of the nodes FeiLian last offered the device, in
+	// FeiLian's order: empty for Tailscale and before a FeiLian device first
+	// signs in. The gateway asks FeiLian again every few minutes while
+	// connected.
+	Nodes []string `json:"nodes"`
+
 	// Routes are the address ranges the network reaches.
 	Routes []string `json:"routes"`
 
