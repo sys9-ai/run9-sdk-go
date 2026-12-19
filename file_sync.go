@@ -11,12 +11,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 // archiveUnchangedRecord is the PAX record with which the gateway marks a
@@ -70,7 +67,8 @@ type SyncResult struct {
 // is now a file, is replaced as its entry arrives, as a complete sync would. A
 // local file that changes while Sync runs fails it; syncing again repairs it.
 // Sync never writes outside localPath, whatever names the archive holds, and
-// never changes another name of a hard-linked local file.
+// Delete keeps a local name that differs from a listed one only in case, which
+// a case-insensitive filesystem such as macOS's holds as that entry.
 func (fileSystem *FileSystem) Sync(ctx context.Context, remotePath string, localPath string, options SyncOptions) (SyncResult, error) {
 	canonicalPath, err := canonicalFilePath(remotePath)
 	if err != nil {
@@ -127,10 +125,7 @@ func scanSyncTarget(localPath, base string) (syncTarget, error) {
 	// A non-nil manifest, even an empty one, asks the gateway to compare.
 	held := syncTarget{exists: true, dir: info.IsDir(), manifest: []byte{}, sizes: map[string]int64{}}
 	add := func(name string, info fs.FileInfo) {
-		// A file its owner cannot read is left out, so the gateway sends it
-		// whole: a new mode could otherwise only be chmod'ed onto it, which
-		// changes every other name of a hard-linked file too.
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0o400 == 0 {
+		if !info.Mode().IsRegular() {
 			return
 		}
 		line := fmt.Sprintf("%d %d %s\n", info.Size(), info.ModTime().UnixNano(), strconv.Quote(name))
@@ -174,9 +169,8 @@ type syncApplier struct {
 	// sizes is syncTarget.sizes.
 	sizes map[string]int64
 	// seen holds every name the archive listed, and dirs those it listed as
-	// directories. folded maps each seen name, folded as foldName does, to it.
-	seen, dirs map[string]bool
-	folded     map[string]string
+	// directories. folded holds each seen name in lower case.
+	seen, dirs, folded map[string]bool
 	// written holds the files written from the archive and their remote
 	// modification times, which are set only once the whole archive is
 	// verified: a file keeps a local time until then, so a sync that fails
@@ -236,7 +230,7 @@ func applySync(stream io.Reader, base, localPath string, held syncTarget, delete
 		return SyncResult{}, err
 	}
 	defer root.Close()
-	applier := &syncApplier{root: root, sizes: held.sizes, seen: map[string]bool{}, dirs: map[string]bool{}, folded: map[string]string{},
+	applier := &syncApplier{root: root, sizes: held.sizes, seen: map[string]bool{}, dirs: map[string]bool{}, folded: map[string]bool{},
 		named: func(archiveName string) (string, error) {
 			if archiveName == topName {
 				return top, nil
@@ -276,22 +270,9 @@ func applySync(stream io.Reader, base, localPath string, held syncTarget, delete
 		for _, name := range held.entries {
 			// Below a name the archive replaced with a file or link, or below
 			// one already deleted, nothing is left to delete.
-			if applier.seen[name] {
-				continue
-			}
-			parent := filepath.Dir(name)
-			parentAlias, err := applier.aliasOf(parent)
-			if err != nil {
-				return SyncResult{}, err
-			}
-			if parentAlias != "" {
-				parent = parentAlias
-			}
-			alias, err := applier.aliasOf(name)
-			if err != nil {
-				return SyncResult{}, err
-			}
-			if alias != "" || !applier.dirs[parent] {
+			// A name the archive listed in other case is kept too: where
+			// case is ignored, such as on macOS, it is the synced entry.
+			if applier.seen[name] || applier.folded[strings.ToLower(name)] || !applier.dirs[filepath.Dir(name)] {
 				continue
 			}
 			if err := root.RemoveAll(name); err != nil {
@@ -313,17 +294,7 @@ func (applier *syncApplier) apply(header *tar.Header, content io.Reader) error {
 		return err
 	}
 	applier.seen[name] = true
-	// Two remote names this filesystem holds as one, such as lib and Lib
-	// where case is ignored, cannot both be synced: the second would replace
-	// the first.
-	other, err := applier.aliasOf(name)
-	if err != nil {
-		return err
-	}
-	if other != "" {
-		return fmt.Errorf("the remote path has both %s and %s, which this filesystem holds as one name", other, name)
-	}
-	applier.folded[foldName(name)] = name
+	applier.folded[strings.ToLower(name)] = true
 	existing, err := applier.root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		existing = nil
@@ -353,7 +324,7 @@ func (applier *syncApplier) apply(header *tar.Header, content io.Reader) error {
 			if existing.Mode().Perm() == fs.FileMode(header.Mode).Perm() {
 				return nil
 			}
-			return applier.rewriteMode(name, header)
+			return applier.root.Chmod(name, fs.FileMode(header.Mode).Perm())
 		}
 		return applier.write(name, existing, header, content)
 	case tar.TypeSymlink:
@@ -389,49 +360,14 @@ func (applier *syncApplier) apply(header *tar.Header, content io.Reader) error {
 
 // write replaces name with a regular file of the entry's content and mode.
 // The content goes to a new file beside name, which then takes name's place,
-// so a sync cut midway leaves what name held, and a process running the old
-// file keeps it. Its modification time is set once the archive is verified.
+// replacing a directory there too, so a sync cut midway leaves what name
+// held, and a process running the old file keeps it. Its modification time is
+// set once the archive is verified.
 func (applier *syncApplier) write(name string, existing fs.FileInfo, header *tar.Header, content io.Reader) error {
-	written, err := applier.replace(name, existing, header, content)
-	if err != nil {
-		return err
-	}
-	info, err := applier.root.Lstat(name)
-	if err != nil {
-		return err
-	}
-	applier.result.Copied++
-	applier.result.CopiedBytes += written
-	applier.written = append(applier.written, writtenFile{name, info, header.ModTime})
-	return nil
-}
-
-// rewriteMode gives an unchanged file the entry's mode on a copy of its own
-// content: a chmod would also change every other name of a hard-linked file,
-// which may lie outside the local path.
-func (applier *syncApplier) rewriteMode(name string, header *tar.Header) error {
-	file, err := applier.root.Open(name)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	existing, err := applier.root.Lstat(name)
-	if err != nil {
-		return err
-	}
-	if _, err := applier.replace(name, existing, header, file); err != nil {
-		return err
-	}
-	return applier.root.Chtimes(name, header.ModTime, header.ModTime)
-}
-
-// replace writes content with the entry's permission bits to a new file beside
-// name and renames it over name, replacing a directory there too.
-func (applier *syncApplier) replace(name string, existing fs.FileInfo, header *tar.Header, content io.Reader) (int64, error) {
 	temporary := filepath.Join(filepath.Dir(name), ".run9-sync-"+rand.Text())
 	file, err := applier.root.OpenFile(temporary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	written, copyErr := io.Copy(file, content)
 	err = errors.Join(copyErr, file.Close())
@@ -447,71 +383,16 @@ func (applier *syncApplier) replace(name string, existing fs.FileInfo, header *t
 	}
 	if err != nil {
 		_ = applier.root.Remove(temporary)
-		return 0, fmt.Errorf("write %s: %w", name, err)
+		return fmt.Errorf("write %s: %w", name, err)
 	}
-	return written, nil
-}
-
-// aliasOf returns the name the archive listed that name, which the archive
-// did not list, spells on a filesystem that ignores case or Unicode
-// normalization, such as macOS's: deleting name would delete that entry. Two
-// hard links are the same file too, but each is its own directory entry. It
-// returns "" for no alias, and an error when it cannot tell, since deleting a
-// name it could not check might delete a synced entry.
-func (applier *syncApplier) aliasOf(name string) (string, error) {
-	seen, found := applier.folded[foldName(name)]
-	if !found || seen == name {
-		return "", nil
-	}
-	same, err := applier.sameFile(name, seen)
-	if err != nil || !same {
-		return "", err
-	}
-	if same, err = applier.sameFile(filepath.Dir(name), filepath.Dir(seen)); err != nil || !same {
-		return "", err
-	}
-	if filepath.Base(name) == filepath.Base(seen) {
-		// The same entry of one directory, reached through its aliases.
-		return seen, nil
-	}
-	directory, err := applier.root.Open(filepath.Dir(name))
+	info, err := applier.root.Lstat(name)
 	if err != nil {
-		return "", err
+		return err
 	}
-	defer directory.Close()
-	names, err := directory.Readdirnames(-1)
-	if err != nil {
-		return "", err
-	}
-	if slices.Contains(names, filepath.Base(name)) && slices.Contains(names, filepath.Base(seen)) {
-		// Each its own entry: hard links, not aliases.
-		return "", nil
-	}
-	return seen, nil
-}
-
-// sameFile reports whether two names under the root are one file; a name
-// that does not exist is no file.
-func (applier *syncApplier) sameFile(name, other string) (bool, error) {
-	nameInfo, err := applier.root.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	otherInfo, err := applier.root.Lstat(other)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	return os.SameFile(nameInfo, otherInfo), nil
-}
-
-// foldName is name in lower case and Unicode normalization form C, so the
-// spellings a case- or normalization-insensitive filesystem equates match.
-func foldName(name string) string {
-	return strings.ToLower(norm.NFC.String(name))
+	applier.result.Copied++
+	applier.result.CopiedBytes += written
+	applier.written = append(applier.written, writtenFile{name, info, header.ModTime})
+	return nil
 }
 
 // splitLocalPath splits localPath into its parent and last name without

@@ -4,9 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
-	"errors"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -371,32 +369,6 @@ func TestSyncFailsAnUnchangedFileWhoseSizeChangedHere(t *testing.T) {
 	require.EqualError(t, err, "app changed during the sync")
 }
 
-func TestSyncGivesAnUnchangedHardLinkedFileItsModeWithoutChangingTheOtherName(t *testing.T) {
-	dir := t.TempDir()
-	dest := filepath.Join(dir, "dest")
-	require.NoError(t, os.Mkdir(dest, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "outside"), []byte("bin"), 0o644))
-	require.NoError(t, os.Chtimes(filepath.Join(dir, "outside"), remoteModified, remoteModified))
-	require.NoError(t, os.Link(filepath.Join(dir, "outside"), filepath.Join(dest, "app")))
-	var stream bytes.Buffer
-	archive := tar.NewWriter(&stream)
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o755, ModTime: remoteModified,
-		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
-	require.NoError(t, archive.Close())
-
-	_, err := syncInto(t, stream.Bytes(), dest, false)
-
-	require.NoError(t, err)
-	app, err := os.Stat(filepath.Join(dest, "app"))
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o755), app.Mode().Perm())
-	require.True(t, app.ModTime().Equal(remoteModified))
-	outside, err := os.Stat(filepath.Join(dir, "outside"))
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o644), outside.Mode().Perm())
-}
-
 func TestSyncWritesAFileWhereTheSystemResolvesItsParent(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cache", "build"), 0o755))
@@ -414,30 +386,6 @@ func TestSyncWritesAFileWhereTheSystemResolvesItsParent(t *testing.T) {
 	require.NoError(t, err)
 	require.FileExists(t, filepath.Join(dir, "cache", "app"))
 	require.NoFileExists(t, filepath.Join(dir, "app"))
-}
-
-func TestSyncDeletesAHardLinkThatDiffersFromAKeptNameOnlyInCase(t *testing.T) {
-	dest := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o755))
-	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
-	err := os.Link(filepath.Join(dest, "app"), filepath.Join(dest, "App"))
-	if errors.Is(err, fs.ErrExist) {
-		t.Skip("this filesystem ignores case")
-	}
-	require.NoError(t, err)
-	var stream bytes.Buffer
-	archive := tar.NewWriter(&stream)
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o755, ModTime: remoteModified,
-		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
-	require.NoError(t, archive.Close())
-
-	result, err := syncInto(t, stream.Bytes(), dest, true)
-
-	require.NoError(t, err)
-	require.Equal(t, int64(1), result.Deleted)
-	require.NoFileExists(t, filepath.Join(dest, "App"))
-	require.FileExists(t, filepath.Join(dest, "app"))
 }
 
 func TestSyncFailsAFileEditedHereBeforeTheArchiveVerified(t *testing.T) {
@@ -487,61 +435,15 @@ func (stream *editBeforeEnd) Read(buffer []byte) (int, error) {
 	return n, nil
 }
 
-func TestSyncManifestLeavesOutAFileItsOwnerCannotRead(t *testing.T) {
+func TestSyncDeleteKeepsANameTheRemoteHasInOtherCase(t *testing.T) {
 	dest := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dest, "locked"), []byte("bin"), 0o000))
-	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o644))
-	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
+	// On macOS this is the synced app itself; elsewhere a stale name kept.
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "App"), []byte("old"), 0o755))
 
-	held, err := scanSyncTarget(dest, "out")
-
-	require.NoError(t, err)
-	require.Equal(t, "3 1795510800000000000 \"out/app\"\n", string(held.manifest))
-}
-
-func TestSyncDeletesAStaleNameHardLinkedToANewLink(t *testing.T) {
-	dest := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dest, "a"), []byte("bin"), 0o755))
-	require.NoError(t, os.Chtimes(filepath.Join(dest, "a"), remoteModified, remoteModified))
-	require.NoError(t, os.Link(filepath.Join(dest, "a"), filepath.Join(dest, "App")))
-	var stream bytes.Buffer
-	archive := tar.NewWriter(&stream)
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/a", Mode: 0o755, ModTime: remoteModified,
-		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeLink, Name: "out/app", Linkname: "out/a"}))
-	require.NoError(t, archive.Close())
-
-	_, err := syncInto(t, stream.Bytes(), dest, true)
+	result, err := syncInto(t, remoteTree(t), dest, true)
 
 	require.NoError(t, err)
-	require.FileExists(t, filepath.Join(dest, "app"))
-	if _, err := os.Lstat(filepath.Join(dest, "APP")); err == nil {
-		t.Skip("this filesystem ignores case, so App is app")
-	}
-	require.NoFileExists(t, filepath.Join(dest, "App"))
-}
-
-func TestSyncKeepsTwoHardLinksThatDifferOnlyInCase(t *testing.T) {
-	dest := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dest, "App"), []byte("bin"), 0o755))
-	require.NoError(t, os.Chtimes(filepath.Join(dest, "App"), remoteModified, remoteModified))
-	err := os.Link(filepath.Join(dest, "App"), filepath.Join(dest, "app"))
-	if errors.Is(err, fs.ErrExist) {
-		t.Skip("this filesystem ignores case")
-	}
-	require.NoError(t, err)
-	var stream bytes.Buffer
-	archive := tar.NewWriter(&stream)
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/App", Mode: 0o755, ModTime: remoteModified,
-		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeLink, Name: "out/app", Linkname: "out/App"}))
-	require.NoError(t, archive.Close())
-
-	_, err = syncInto(t, stream.Bytes(), dest, true)
-
-	require.NoError(t, err)
+	require.Equal(t, int64(0), result.Deleted)
 	require.FileExists(t, filepath.Join(dest, "App"))
 	require.FileExists(t, filepath.Join(dest, "app"))
 }
