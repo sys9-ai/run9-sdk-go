@@ -213,6 +213,26 @@ func ExampleClient_BoxFileSystem() {
 		}
 		_ = header.Name
 	}
+
+	// Make ./site here hold what /site holds, copying only what changed.
+	if _, err := files.Sync(context.Background(), "/site", "site", run9.SyncOptions{Delete: true}); err != nil {
+		panic(err)
+	}
+}
+
+func ExampleOpenFileSystem() {
+	// fileAccessURL returns a current file access URL, for example from the
+	// service that handed this caller one Box's files.
+	fileAccessURL := func(context.Context) (string, error) { return "https://files.example/access/...", nil }
+	files, err := run9.OpenFileSystem(context.Background(), fileAccessURL)
+	if err != nil {
+		panic(err)
+	}
+	result, err := files.Sync(context.Background(), "/workspace/build", "build", run9.SyncOptions{})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result.Copied, result.Unchanged)
 }
 
 func ExampleClient_RunExecCapture() {

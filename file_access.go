@@ -1,6 +1,7 @@
 package run9
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 const (
@@ -216,6 +219,15 @@ func (c *Client) SnapFileSystem(ctx context.Context, snapID string) (*FileSystem
 	})
 }
 
+// OpenFileSystem opens the read-only filesystem behind a Box's or Snap's file
+// access URL, for a caller that holds such a URL but no Run9 credentials,
+// such as a service that hands its users one Box's files. resolve returns a
+// current URL; it is called now, and again whenever the gateway reports the
+// URL expired. The URL reads the whole Box or Snap, so no error names it.
+func OpenFileSystem(ctx context.Context, resolve func(context.Context) (string, error)) (*FileSystem, error) {
+	return resolveFileSystem(ctx, &http.Client{}, resolve)
+}
+
 func resolveFileSystem(ctx context.Context, client *http.Client, resolve func(context.Context) (string, error)) (*FileSystem, error) {
 	access := &fileAccess{http: client, resolve: resolve}
 	if _, err := access.renew(ctx, nil); err != nil {
@@ -273,7 +285,7 @@ func (fileSystem *FileSystem) Open(ctx context.Context, filePath string, options
 	if byteRange != "" && !strings.HasPrefix(byteRange, "bytes=") {
 		return nil, errors.New("file range must start with bytes=")
 	}
-	response, canonicalPath, err := fileSystem.send(ctx, http.MethodGet, filePath, nil, byteRange)
+	response, canonicalPath, err := fileSystem.send(ctx, http.MethodGet, filePath, nil, rangeHeader(byteRange), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -287,13 +299,28 @@ func (fileSystem *FileSystem) Open(ctx context.Context, filePath string, options
 // archivePath is followed; links below it stay links. Entries keep their type,
 // including hard links between names in the archive, FIFOs and devices, and
 // the mode, owner and modification time the guest sees. Sockets are omitted.
+// The gateway compresses the stream with zstd when it has a compressor free,
+// and the reader decompresses it.
 //
 // Reading a stopped Box does not start it. The archive is complete only when a
 // read returns io.EOF: a stream that ends before tar's end-of-archive marker,
 // however it was cut, fails with io.ErrUnexpectedEOF, so a short archive never
 // reads as complete. Close releases the response.
 func (fileSystem *FileSystem) OpenArchive(ctx context.Context, archivePath string) (io.ReadCloser, error) {
-	response, _, err := fileSystem.send(ctx, http.MethodGet, archivePath, url.Values{"archive": []string{"tar"}}, "")
+	return fileSystem.openArchive(ctx, archivePath, nil)
+}
+
+// openArchive opens archivePath's archive. A non-nil manifest is POSTed: one
+// "SIZE MTIME_NS QUOTED_NAME" line per regular file the caller holds, named as
+// the archive names it, each of which the gateway sends as a header without
+// content marked with archiveUnchangedRecord when it still matches.
+func (fileSystem *FileSystem) openArchive(ctx context.Context, archivePath string, manifest []byte) (io.ReadCloser, error) {
+	method := http.MethodGet
+	if manifest != nil {
+		method = http.MethodPost
+	}
+	response, _, err := fileSystem.send(ctx, method, archivePath, url.Values{"archive": []string{"tar"}},
+		http.Header{"Accept-Encoding": {"zstd"}}, manifest)
 	if err != nil {
 		return nil, err
 	}
@@ -303,12 +330,35 @@ func (fileSystem *FileSystem) OpenArchive(ctx context.Context, archivePath strin
 		_ = response.Body.Close()
 		return nil, fmt.Errorf("file gateway answered the archive request with %q, not a tar archive", response.Header.Get("Content-Type"))
 	}
-	return newFileArchiveReader(response.Body), nil
+	body := response.Body
+	if response.Header.Get("Content-Encoding") == "zstd" {
+		decoder, err := zstd.NewReader(response.Body)
+		if err != nil {
+			_ = response.Body.Close()
+			return nil, err
+		}
+		body = zstdBody{decoder, response.Body}
+	}
+	return newFileArchiveReader(body), nil
+}
+
+// zstdBody is a response body read through its zstd decoder.
+type zstdBody struct {
+	*zstd.Decoder
+	body io.Closer
+}
+
+// Close closes the body before the decoder, so a decoder worker blocked
+// reading a stalled response returns and the decoder's Close cannot hang.
+func (body zstdBody) Close() error {
+	err := body.body.Close()
+	body.Decoder.Close()
+	return err
 }
 
 // Stat loads metadata for one file or directory without reading its content.
 func (fileSystem *FileSystem) Stat(ctx context.Context, filePath string) (FileInfo, error) {
-	response, canonicalPath, err := fileSystem.send(ctx, http.MethodHead, filePath, nil, "")
+	response, canonicalPath, err := fileSystem.send(ctx, http.MethodHead, filePath, nil, nil, nil)
 	if err != nil {
 		return FileInfo{}, err
 	}
@@ -328,7 +378,7 @@ func (fileSystem *FileSystem) ReadDir(ctx context.Context, directoryPath string,
 	if cursor := strings.TrimSpace(request.Cursor); cursor != "" {
 		query.Set("cursor", cursor)
 	}
-	response, _, err := fileSystem.send(ctx, http.MethodGet, directoryPath, query, "")
+	response, _, err := fileSystem.send(ctx, http.MethodGet, directoryPath, query, nil, nil)
 	if err != nil {
 		return ReadDirPage{}, err
 	}
@@ -386,7 +436,7 @@ func (fileSystem *FileSystem) GlobFiles(ctx context.Context, directoryPath strin
 		}
 		query.Add("exclude_dir", name)
 	}
-	response, _, err := fileSystem.send(ctx, http.MethodGet, directoryPath, query, "")
+	response, _, err := fileSystem.send(ctx, http.MethodGet, directoryPath, query, nil, nil)
 	if err != nil {
 		return GlobFilesResult{}, err
 	}
@@ -425,7 +475,9 @@ func hasGlobBraceAlternative(pattern string) bool {
 
 // send performs one read and returns a successful response with the canonical
 // path. An expired capability URL is renewed once and the read replayed.
-func (fileSystem *FileSystem) send(ctx context.Context, method string, filePath string, query url.Values, byteRange string) (*http.Response, string, error) {
+// send makes one gateway request, and once more with a renewed URL when the
+// gateway reports the URL expired. body, when not nil, is sent again then.
+func (fileSystem *FileSystem) send(ctx context.Context, method string, filePath string, query url.Values, header http.Header, body []byte) (*http.Response, string, error) {
 	if fileSystem == nil || fileSystem.access == nil {
 		return nil, "", errors.New("file system is not initialized")
 	}
@@ -434,7 +486,7 @@ func (fileSystem *FileSystem) send(ctx context.Context, method string, filePath 
 		return nil, "", err
 	}
 	baseURL := fileSystem.access.baseURL.Load()
-	response, err := fileSystem.sendTo(ctx, baseURL, method, canonicalPath, query, byteRange)
+	response, err := fileSystem.sendTo(ctx, baseURL, method, canonicalPath, query, header, body)
 	if err != nil {
 		return nil, "", err
 	}
@@ -444,7 +496,7 @@ func (fileSystem *FileSystem) send(ctx context.Context, method string, filePath 
 		if err != nil {
 			return nil, "", err
 		}
-		response, err = fileSystem.sendTo(ctx, baseURL, method, canonicalPath, query, byteRange)
+		response, err = fileSystem.sendTo(ctx, baseURL, method, canonicalPath, query, header, body)
 		if err != nil {
 			return nil, "", err
 		}
@@ -455,16 +507,35 @@ func (fileSystem *FileSystem) send(ctx context.Context, method string, filePath 
 	return response, canonicalPath, nil
 }
 
-func (fileSystem *FileSystem) sendTo(ctx context.Context, baseURL *url.URL, method string, canonicalPath string, query url.Values, byteRange string) (*http.Response, error) {
-	request, err := http.NewRequestWithContext(ctx, method, fileRequestURL(baseURL, canonicalPath, query), nil)
+func (fileSystem *FileSystem) sendTo(ctx context.Context, baseURL *url.URL, method string, canonicalPath string, query url.Values, header http.Header, body []byte) (*http.Response, error) {
+	var content io.Reader
+	if body != nil {
+		content = bytes.NewReader(body)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, fileRequestURL(baseURL, canonicalPath, query), content)
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set(fileRootHeader, fileSystem.root)
-	if byteRange != "" {
-		request.Header.Set("Range", byteRange)
+	for name, values := range header {
+		request.Header[name] = values
 	}
-	return fileSystem.access.http.Do(request)
+	request.Header.Set(fileRootHeader, fileSystem.root)
+	response, err := fileSystem.access.http.Do(request)
+	// The URL is a credential that reads the whole Box or Snap; a transport
+	// error would otherwise print it.
+	var requestErr *url.Error
+	if errors.As(err, &requestErr) {
+		return nil, fmt.Errorf("file gateway %s: %w", method, requestErr.Err)
+	}
+	return response, err
+}
+
+// rangeHeader is the header asking for byteRange, or none for the whole file.
+func rangeHeader(byteRange string) http.Header {
+	if byteRange == "" {
+		return nil
+	}
+	return http.Header{"Range": {byteRange}}
 }
 
 func fileRequestURL(baseURL *url.URL, canonicalPath string, query url.Values) string {
