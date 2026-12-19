@@ -413,3 +413,92 @@ func TestSyncWritesAFileWhereTheSystemResolvesItsParent(t *testing.T) {
 	require.FileExists(t, filepath.Join(dir, "cache", "app"))
 	require.NoFileExists(t, filepath.Join(dir, "app"))
 }
+
+func TestSyncDeletesAHardLinkThatDiffersFromAKeptNameOnlyInCase(t *testing.T) {
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o755))
+	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
+	require.NoError(t, os.Link(filepath.Join(dest, "app"), filepath.Join(dest, "App")))
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o755, ModTime: remoteModified,
+		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
+	require.NoError(t, archive.Close())
+
+	result, err := syncInto(t, stream.Bytes(), dest, true)
+
+	require.NoError(t, err)
+	require.Equal(t, int64(1), result.Deleted)
+	require.NoFileExists(t, filepath.Join(dest, "App"))
+	require.FileExists(t, filepath.Join(dest, "app"))
+}
+
+func TestSyncFailsAFileEditedHereBeforeTheArchiveVerified(t *testing.T) {
+	dest := t.TempDir()
+	held, err := scanSyncTarget(dest, "out")
+	require.NoError(t, err)
+	// Before the archive's last block is read, app has been written: edit it
+	// with the same size, as a local process might. The kernel's clock moves
+	// in ticks of a few milliseconds, which an edit within the same tick
+	// would not change, so the edit comes a tick later.
+	stream := &editBeforeEnd{data: remoteTree(t), edit: func() {
+		time.Sleep(20 * time.Millisecond)
+		require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("BIN"), 0o755))
+	}}
+
+	_, err = applySync(newFileArchiveReader(io.NopCloser(stream)), "out", dest, held, false)
+
+	require.EqualError(t, err, "app changed during the sync")
+	app, err := os.Stat(filepath.Join(dest, "app"))
+	require.NoError(t, err)
+	require.False(t, app.ModTime().Equal(remoteModified))
+}
+
+// editBeforeEnd reads data, calling edit once before its last 512 bytes.
+type editBeforeEnd struct {
+	data   []byte
+	read   int
+	edit   func()
+	edited bool
+}
+
+func (stream *editBeforeEnd) Read(buffer []byte) (int, error) {
+	last := len(stream.data) - 512
+	if stream.read == last && !stream.edited {
+		stream.edit()
+		stream.edited = true
+	}
+	end := last
+	if stream.read >= last {
+		end = len(stream.data)
+	}
+	if stream.read == end {
+		return 0, io.EOF
+	}
+	n := copy(buffer, stream.data[stream.read:end])
+	stream.read += n
+	return n, nil
+}
+
+func TestSyncGivesAnUnreadableUnchangedFileItsMode(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o000))
+	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o644, ModTime: remoteModified,
+		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
+	require.NoError(t, archive.Close())
+
+	_, err := syncInto(t, stream.Bytes(), dest, false)
+
+	require.NoError(t, err)
+	app, err := os.Stat(filepath.Join(dest, "app"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o644), app.Mode().Perm())
+}
