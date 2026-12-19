@@ -63,7 +63,8 @@ type CreateBoxPayload struct {
 	// source snap id
 	SourceSnapID string `json:"source_snap_id,omitempty"`
 
-	// StorageGeneration selects storage for a new disk. A source Snap fixes its generation.
+	// StorageGeneration selects the storage of an image-backed Root. When omitted, it is gen2
+	// if the region admits new Gen2 disks, otherwise gen1. A source Snap fixes its generation.
 	// Enum: ["gen1","gen2"]
 	StorageGeneration string `json:"storage_generation,omitempty"`
 

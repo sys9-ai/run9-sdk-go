@@ -27,7 +27,8 @@ type ImportSnapPayload struct {
 	// image ref
 	ImageRef string `json:"image_ref,omitempty"`
 
-	// StorageGeneration selects storage for a new disk. A source Snap fixes its generation.
+	// StorageGeneration selects the new Snap's storage. When omitted, it is gen2 if the
+	// region admits new Gen2 disks, otherwise gen1.
 	// Enum: ["gen1","gen2"]
 	StorageGeneration string `json:"storage_generation,omitempty"`
 }

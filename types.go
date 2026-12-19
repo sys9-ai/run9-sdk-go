@@ -891,7 +891,8 @@ type VolumeInitialPermissions struct {
 
 // CreateBoxRequest creates a new box from an image or snap.
 type CreateBoxRequest struct {
-	// StorageGeneration selects the format of an image-backed Root, defaulting to gen1.
+	// StorageGeneration selects the format of an image-backed Root. When empty, the
+	// server uses gen2 if the region admits new Gen2 disks, otherwise gen1.
 	// A Snap-backed Root inherits its source and rejects a conflicting value.
 	StorageGeneration StorageGeneration `json:"storage_generation,omitempty"`
 	// Volumes creates up to nine independent empty Volumes. Omit to create none.
@@ -960,7 +961,8 @@ type CreateBoxFromSharedSnapRequest struct {
 
 // ImportSnapRequest imports a snap from an image reference.
 type ImportSnapRequest struct {
-	// StorageGeneration selects the new Snap's format. The default is gen1.
+	// StorageGeneration selects the new Snap's format. When empty, the server uses
+	// gen2 if the region admits new Gen2 disks, otherwise gen1.
 	StorageGeneration StorageGeneration `json:"storage_generation,omitempty"`
 	// ImageRef is the OCI-style image reference to import.
 	ImageRef string `json:"image_ref"`

@@ -34,7 +34,8 @@ type APIVolumeConfig struct {
 	// Omit for an empty volume. Mutually exclusive with InitialPermissions.
 	SourceSnapID string `json:"source_snap_id,omitempty"`
 
-	// StorageGeneration selects storage for a new disk. A source Snap fixes its generation.
+	// StorageGeneration selects the storage of an empty volume, defaulting to Root's.
+	// A source Snap fixes its generation.
 	// Enum: ["gen1","gen2"]
 	StorageGeneration string `json:"storage_generation,omitempty"`
 }

@@ -125,8 +125,9 @@ definitions:
       source_snap_id:
         type: string
       storage_generation:
-        description: StorageGeneration selects storage for a new disk. A source Snap
-          fixes its generation.
+        description: |-
+          StorageGeneration selects the storage of an image-backed Root. When omitted, it is gen2
+          if the region admits new Gen2 disks, otherwise gen1. A source Snap fixes its generation.
         enum:
         - gen1
         - gen2
@@ -329,8 +330,9 @@ definitions:
       image_ref:
         type: string
       storage_generation:
-        description: StorageGeneration selects storage for a new disk. A source Snap
-          fixes its generation.
+        description: |-
+          StorageGeneration selects the new Snap's storage. When omitted, it is gen2 if the
+          region admits new Gen2 disks, otherwise gen1.
         enum:
         - gen1
         - gen2
@@ -2103,8 +2105,9 @@ definitions:
           Omit for an empty volume. Mutually exclusive with InitialPermissions.
         type: string
       storage_generation:
-        description: StorageGeneration selects storage for a new disk. A source Snap
-          fixes its generation.
+        description: |-
+          StorageGeneration selects the storage of an empty volume, defaulting to Root's.
+          A source Snap fixes its generation.
         enum:
         - gen1
         - gen2

@@ -63,9 +63,11 @@ This SDK is intentionally opinionated. It uses one stable calling style across t
 
 The SDK models the public control-plane contract. It does not include local config persistence, terminal rendering, shell completion, or local cursor persistence.
 
-An image import or an image-backed Box uses Generation 1 (JuiceFS) by default.
-Set `StorageGeneration: run9.StorageGeneration2` to create block-backed ext4
-storage in a region that supports it. An empty volume inherits the root format
+An image import or an image-backed Box that leaves `StorageGeneration` empty
+uses Generation 2 (block-backed ext4) where the region admits new Gen2 disks,
+and Generation 1 (JuiceFS) elsewhere. Set `run9.StorageGeneration1` or
+`run9.StorageGeneration2` to choose; an explicit Generation 2 fails where the
+region does not admit it. An empty volume inherits the root format
 unless `VolumeConfig.StorageGeneration` selects another. Every fork inherits
 its source Snap's storage generation, including volumes and shared Snaps.
 `BoxView`, `SnapView`, and `VolumeView` report the resulting generation.
