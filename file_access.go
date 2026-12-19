@@ -253,7 +253,8 @@ func (access *fileAccess) renew(ctx context.Context, expired *url.URL) (*url.URL
 	}
 	parsed, err := url.Parse(accessURL)
 	if err != nil {
-		return nil, fmt.Errorf("parse file access URL: %w", err)
+		// url.Parse's error quotes the URL, which reads the whole Box.
+		return nil, errors.New("file access URL is invalid")
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return nil, errors.New("file access URL must use HTTP or HTTPS")

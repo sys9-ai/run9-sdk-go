@@ -306,3 +306,110 @@ func TestFileSystemErrorsNeverNameTheAccessURL(t *testing.T) {
 	require.Error(t, err)
 	require.False(t, strings.Contains(err.Error(), "secret-capability"), err.Error())
 }
+
+func TestSyncFailsEntriesAfterAnEarlyEndAndDeletesNothing(t *testing.T) {
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "stale.o"), []byte("o"), 0o644))
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
+	require.NoError(t, archive.Close())
+	// Two zero blocks, then an entry a reader stopping at them would miss.
+	require.NoError(t, tar.NewWriter(&stream).WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/stale.o/", Mode: 0o755}))
+
+	_, err := syncInto(t, stream.Bytes(), dest, true)
+
+	require.EqualError(t, err, "read archive: archive has data after its end-of-archive marker: unexpected EOF")
+	require.FileExists(t, filepath.Join(dest, "stale.o"))
+}
+
+func TestSyncCutMidFileKeepsTheOldFileAndSetsNoRemoteTime(t *testing.T) {
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("old"), 0o755))
+	whole := remoteTree(t)
+	// out/ header, out/app header, then 2 of app's 3 bytes.
+	cutInApp := whole[:2*512+2]
+	// Everything but the end-of-archive marker: app is whole.
+	cutAtEnd := whole[:len(whole)-1024]
+
+	_, err := syncInto(t, cutInApp, dest, false)
+	require.Error(t, err)
+	content, err := os.ReadFile(filepath.Join(dest, "app"))
+	require.NoError(t, err)
+	require.Equal(t, "old", string(content))
+	entries, err := os.ReadDir(dest)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "no temporary file is left")
+
+	_, err = syncInto(t, cutAtEnd, dest, false)
+	require.Error(t, err)
+	app, err := os.Stat(filepath.Join(dest, "app"))
+	require.NoError(t, err)
+	require.False(t, app.ModTime().Equal(remoteModified), "an unverified file must not look synced")
+}
+
+func TestSyncFailsAnUnchangedFileWhoseSizeChangedHere(t *testing.T) {
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o755))
+	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
+	held, err := scanSyncTarget(dest, "out")
+	require.NoError(t, err)
+	// Rewritten after the scan with the same modification time.
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("binary"), 0o755))
+	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o755, ModTime: remoteModified,
+		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
+	require.NoError(t, archive.Close())
+
+	_, err = applySync(newFileArchiveReader(io.NopCloser(bytes.NewReader(stream.Bytes()))), "out", dest, held, false)
+
+	require.EqualError(t, err, "app changed during the sync")
+}
+
+func TestSyncGivesAnUnchangedHardLinkedFileItsModeWithoutChangingTheOtherName(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "dest")
+	require.NoError(t, os.Mkdir(dest, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "outside"), []byte("bin"), 0o644))
+	require.NoError(t, os.Chtimes(filepath.Join(dir, "outside"), remoteModified, remoteModified))
+	require.NoError(t, os.Link(filepath.Join(dir, "outside"), filepath.Join(dest, "app")))
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o755, ModTime: remoteModified,
+		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
+	require.NoError(t, archive.Close())
+
+	_, err := syncInto(t, stream.Bytes(), dest, false)
+
+	require.NoError(t, err)
+	app, err := os.Stat(filepath.Join(dest, "app"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o755), app.Mode().Perm())
+	require.True(t, app.ModTime().Equal(remoteModified))
+	outside, err := os.Stat(filepath.Join(dir, "outside"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o644), outside.Mode().Perm())
+}
+
+func TestSyncWritesAFileWhereTheSystemResolvesItsParent(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cache", "build"), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join("cache", "build"), filepath.Join(dir, "link")))
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out", Mode: 0o644, Size: 3, ModTime: remoteModified}))
+	_, err := archive.Write([]byte("bin"))
+	require.NoError(t, err)
+	require.NoError(t, archive.Close())
+
+	// The system resolves link/.. to cache, not to dir.
+	_, err = syncInto(t, stream.Bytes(), dir+"/link/../app", false)
+
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(dir, "cache", "app"))
+	require.NoFileExists(t, filepath.Join(dir, "app"))
+}

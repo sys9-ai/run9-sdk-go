@@ -213,6 +213,10 @@ func ExampleClient_BoxFileSystem() {
 		}
 		_ = header.Name
 	}
+	// tar stops at its end marker; read the rest so a cut or corrupt stream fails.
+	if _, err := io.Copy(io.Discard, archive); err != nil {
+		panic(err)
+	}
 
 	// Make ./site here hold what /site holds, copying only what changed.
 	if _, err := files.Sync(context.Background(), "/site", "site", run9.SyncOptions{Delete: true}); err != nil {

@@ -100,3 +100,12 @@ func TestFileArchiveReaderReportsFramingErrorAtEOF(t *testing.T) {
 	_, err := io.ReadAll(reader)
 	require.EqualError(t, err, `archive entry size "zz" is invalid`)
 }
+
+func TestFileArchiveReaderAcceptsZeroPaddingAfterTheEnd(t *testing.T) {
+	padded := append(testTarArchive(t), make([]byte, 10240)...)
+
+	data, err := readFileArchive(padded)
+
+	require.NoError(t, err)
+	require.Equal(t, padded, data)
+}

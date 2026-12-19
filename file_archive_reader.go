@@ -66,7 +66,15 @@ func (reader *fileArchiveReader) Close() error {
 }
 
 func (reader *fileArchiveReader) follow(data []byte) error {
-	for len(data) > 0 && !reader.completed {
+	for len(data) > 0 {
+		if reader.completed {
+			// Only zero padding may follow the end-of-archive marker: entries
+			// after early zero blocks would otherwise read as absent.
+			if len(bytes.TrimLeft(data, "\x00")) != 0 {
+				return fmt.Errorf("archive has data after its end-of-archive marker: %w", io.ErrUnexpectedEOF)
+			}
+			return nil
+		}
 		switch {
 		case reader.paxLeft > 0:
 			received := min(reader.paxLeft, int64(len(data)))
