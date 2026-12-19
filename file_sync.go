@@ -316,14 +316,12 @@ func (applier *syncApplier) apply(header *tar.Header, content io.Reader) error {
 	// Two remote names this filesystem holds as one, such as lib and Lib
 	// where case is ignored, cannot both be synced: the second would replace
 	// the first.
-	if other, found := applier.folded[foldName(name)]; found && other != name {
-		same, err := applier.sameFile(name, other)
-		if err != nil {
-			return err
-		}
-		if same {
-			return fmt.Errorf("the remote path has both %s and %s, which this filesystem holds as one name", other, name)
-		}
+	other, err := applier.aliasOf(name)
+	if err != nil {
+		return err
+	}
+	if other != "" {
+		return fmt.Errorf("the remote path has both %s and %s, which this filesystem holds as one name", other, name)
 	}
 	applier.folded[foldName(name)] = name
 	existing, err := applier.root.Lstat(name)

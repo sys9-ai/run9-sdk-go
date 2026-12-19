@@ -521,3 +521,27 @@ func TestSyncDeletesAStaleNameHardLinkedToANewLink(t *testing.T) {
 	}
 	require.NoFileExists(t, filepath.Join(dest, "App"))
 }
+
+func TestSyncKeepsTwoHardLinksThatDifferOnlyInCase(t *testing.T) {
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "App"), []byte("bin"), 0o755))
+	require.NoError(t, os.Chtimes(filepath.Join(dest, "App"), remoteModified, remoteModified))
+	err := os.Link(filepath.Join(dest, "App"), filepath.Join(dest, "app"))
+	if errors.Is(err, fs.ErrExist) {
+		t.Skip("this filesystem ignores case")
+	}
+	require.NoError(t, err)
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/App", Mode: 0o755, ModTime: remoteModified,
+		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeLink, Name: "out/app", Linkname: "out/App"}))
+	require.NoError(t, archive.Close())
+
+	_, err = syncInto(t, stream.Bytes(), dest, true)
+
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(dest, "App"))
+	require.FileExists(t, filepath.Join(dest, "app"))
+}
