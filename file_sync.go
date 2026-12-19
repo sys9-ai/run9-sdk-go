@@ -11,7 +11,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -127,7 +126,10 @@ func scanSyncTarget(localPath, base string) (syncTarget, error) {
 	// A non-nil manifest, even an empty one, asks the gateway to compare.
 	held := syncTarget{exists: true, dir: info.IsDir(), manifest: []byte{}, sizes: map[string]int64{}}
 	add := func(name string, info fs.FileInfo) {
-		if !info.Mode().IsRegular() {
+		// A file its owner cannot read is left out, so the gateway sends it
+		// whole: a new mode could otherwise only be chmod'ed onto it, which
+		// changes every other name of a hard-linked file too.
+		if !info.Mode().IsRegular() || info.Mode().Perm()&0o400 == 0 {
 			return
 		}
 		line := fmt.Sprintf("%d %d %s\n", info.Size(), info.ModTime().UnixNano(), strconv.Quote(name))
@@ -170,8 +172,6 @@ type syncApplier struct {
 	named func(archiveName string) (string, error)
 	// sizes is syncTarget.sizes.
 	sizes map[string]int64
-	// listed holds every name below the local directory before the sync.
-	listed map[string]bool
 	// seen holds every name the archive listed, and dirs those it listed as
 	// directories. folded maps each seen name, folded as foldName does, to it.
 	seen, dirs map[string]bool
@@ -235,11 +235,7 @@ func applySync(stream io.Reader, base, localPath string, held syncTarget, delete
 		return SyncResult{}, err
 	}
 	defer root.Close()
-	listed := make(map[string]bool, len(held.entries))
-	for _, name := range held.entries {
-		listed[name] = true
-	}
-	applier := &syncApplier{root: root, sizes: held.sizes, listed: listed, seen: map[string]bool{}, dirs: map[string]bool{}, folded: map[string]string{},
+	applier := &syncApplier{root: root, sizes: held.sizes, seen: map[string]bool{}, dirs: map[string]bool{}, folded: map[string]string{},
 		named: func(archiveName string) (string, error) {
 			if archiveName == topName {
 				return top, nil
@@ -393,11 +389,6 @@ func (applier *syncApplier) write(name string, existing fs.FileInfo, header *tar
 // which may lie outside the local path.
 func (applier *syncApplier) rewriteMode(name string, header *tar.Header) error {
 	file, err := applier.root.Open(name)
-	if errors.Is(err, fs.ErrPermission) {
-		// A file its owner cannot read, such as one synced with mode 000,
-		// cannot be copied; its owner can still change its mode.
-		return applier.root.Chmod(name, fs.FileMode(header.Mode).Perm())
-	}
 	if err != nil {
 		return err
 	}
@@ -429,12 +420,6 @@ func (applier *syncApplier) replace(name string, existing fs.FileInfo, header *t
 	if err == nil && existing != nil && existing.IsDir() {
 		err = applier.root.RemoveAll(name)
 	}
-	// Windows renames over a file only when it is writable. There the bit is
-	// the file's own attribute, shared by no name outside the local path that
-	// this rename does not replace anyway.
-	if err == nil && runtime.GOOS == "windows" && existing != nil && existing.Mode().IsRegular() && existing.Mode().Perm()&0o200 == 0 {
-		err = applier.root.Chmod(name, 0o600)
-	}
 	if err == nil {
 		err = applier.root.Rename(temporary, name)
 	}
@@ -448,16 +433,43 @@ func (applier *syncApplier) replace(name string, existing fs.FileInfo, header *t
 // aliasOf returns the name the archive listed that name, which the archive
 // did not list, spells on a filesystem that ignores case or Unicode
 // normalization, such as macOS's: deleting name would delete that entry. Two
-// hard links that differ only in case are both listed before the sync, so
-// neither is an alias.
+// hard links are the same file too, but each is its own directory entry.
 func (applier *syncApplier) aliasOf(name string) (string, bool) {
 	seen, found := applier.folded[foldName(name)]
-	if !found || seen == name || applier.listed[seen] {
+	if !found || seen == name || !applier.sameFile(name, seen) || !applier.sameFile(filepath.Dir(name), filepath.Dir(seen)) {
 		return "", false
 	}
+	if filepath.Base(name) == filepath.Base(seen) {
+		// The same entry of one directory, reached through its aliases.
+		return seen, true
+	}
+	directory, err := applier.root.Open(filepath.Dir(name))
+	if err != nil {
+		return "", false
+	}
+	defer directory.Close()
+	entries, err := directory.ReadDir(-1)
+	if err != nil {
+		return "", false
+	}
+	for _, entry := range entries {
+		if entry.Name() == filepath.Base(seen) {
+			// Its own entry beside name's: a hard link, not an alias.
+			for _, other := range entries {
+				if other.Name() == filepath.Base(name) {
+					return "", false
+				}
+			}
+		}
+	}
+	return seen, true
+}
+
+// sameFile reports whether two names under the root are one file.
+func (applier *syncApplier) sameFile(name, other string) bool {
 	nameInfo, nameErr := applier.root.Lstat(name)
-	seenInfo, seenErr := applier.root.Lstat(seen)
-	return seen, nameErr == nil && seenErr == nil && os.SameFile(nameInfo, seenInfo)
+	otherInfo, otherErr := applier.root.Lstat(other)
+	return nameErr == nil && otherErr == nil && os.SameFile(nameInfo, otherInfo)
 }
 
 // foldName is name in lower case and Unicode normalization form C, so the

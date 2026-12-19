@@ -4,7 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -418,7 +420,11 @@ func TestSyncDeletesAHardLinkThatDiffersFromAKeptNameOnlyInCase(t *testing.T) {
 	dest := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o755))
 	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
-	require.NoError(t, os.Link(filepath.Join(dest, "app"), filepath.Join(dest, "App")))
+	err := os.Link(filepath.Join(dest, "app"), filepath.Join(dest, "App"))
+	if errors.Is(err, fs.ErrExist) {
+		t.Skip("this filesystem ignores case")
+	}
+	require.NoError(t, err)
 	var stream bytes.Buffer
 	archive := tar.NewWriter(&stream)
 	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
@@ -481,24 +487,37 @@ func (stream *editBeforeEnd) Read(buffer []byte) (int, error) {
 	return n, nil
 }
 
-func TestSyncGivesAnUnreadableUnchangedFileItsMode(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads any file")
-	}
+func TestSyncManifestLeavesOutAFileItsOwnerCannotRead(t *testing.T) {
 	dest := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o000))
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "locked"), []byte("bin"), 0o000))
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "app"), []byte("bin"), 0o644))
 	require.NoError(t, os.Chtimes(filepath.Join(dest, "app"), remoteModified, remoteModified))
+
+	held, err := scanSyncTarget(dest, "out")
+
+	require.NoError(t, err)
+	require.Equal(t, "3 1795510800000000000 \"out/app\"\n", string(held.manifest))
+}
+
+func TestSyncDeletesAStaleNameHardLinkedToANewLink(t *testing.T) {
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "a"), []byte("bin"), 0o755))
+	require.NoError(t, os.Chtimes(filepath.Join(dest, "a"), remoteModified, remoteModified))
+	require.NoError(t, os.Link(filepath.Join(dest, "a"), filepath.Join(dest, "App")))
 	var stream bytes.Buffer
 	archive := tar.NewWriter(&stream)
 	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "out/", Mode: 0o755}))
-	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/app", Mode: 0o644, ModTime: remoteModified,
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "out/a", Mode: 0o755, ModTime: remoteModified,
 		Format: tar.FormatPAX, PAXRecords: map[string]string{"RUN9.unchanged": "1"}}))
+	require.NoError(t, archive.WriteHeader(&tar.Header{Typeflag: tar.TypeLink, Name: "out/app", Linkname: "out/a"}))
 	require.NoError(t, archive.Close())
 
-	_, err := syncInto(t, stream.Bytes(), dest, false)
+	_, err := syncInto(t, stream.Bytes(), dest, true)
 
 	require.NoError(t, err)
-	app, err := os.Stat(filepath.Join(dest, "app"))
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o644), app.Mode().Perm())
+	require.FileExists(t, filepath.Join(dest, "app"))
+	if _, err := os.Lstat(filepath.Join(dest, "APP")); err == nil {
+		t.Skip("this filesystem ignores case, so App is app")
+	}
+	require.NoFileExists(t, filepath.Join(dest, "App"))
 }
