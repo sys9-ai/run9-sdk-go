@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -275,11 +276,22 @@ func applySync(stream io.Reader, base, localPath string, held syncTarget, delete
 		for _, name := range held.entries {
 			// Below a name the archive replaced with a file or link, or below
 			// one already deleted, nothing is left to delete.
-			parent := filepath.Dir(name)
-			if alias, found := applier.aliasOf(parent); found {
-				parent = alias
+			if applier.seen[name] {
+				continue
 			}
-			if _, aliased := applier.aliasOf(name); applier.seen[name] || aliased || !applier.dirs[parent] {
+			parent := filepath.Dir(name)
+			parentAlias, err := applier.aliasOf(parent)
+			if err != nil {
+				return SyncResult{}, err
+			}
+			if parentAlias != "" {
+				parent = parentAlias
+			}
+			alias, err := applier.aliasOf(name)
+			if err != nil {
+				return SyncResult{}, err
+			}
+			if alias != "" || !applier.dirs[parent] {
 				continue
 			}
 			if err := root.RemoveAll(name); err != nil {
@@ -301,6 +313,18 @@ func (applier *syncApplier) apply(header *tar.Header, content io.Reader) error {
 		return err
 	}
 	applier.seen[name] = true
+	// Two remote names this filesystem holds as one, such as lib and Lib
+	// where case is ignored, cannot both be synced: the second would replace
+	// the first.
+	if other, found := applier.folded[foldName(name)]; found && other != name {
+		same, err := applier.sameFile(name, other)
+		if err != nil {
+			return err
+		}
+		if same {
+			return fmt.Errorf("the remote path has both %s and %s, which this filesystem holds as one name", other, name)
+		}
+	}
 	applier.folded[foldName(name)] = name
 	existing, err := applier.root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -433,43 +457,57 @@ func (applier *syncApplier) replace(name string, existing fs.FileInfo, header *t
 // aliasOf returns the name the archive listed that name, which the archive
 // did not list, spells on a filesystem that ignores case or Unicode
 // normalization, such as macOS's: deleting name would delete that entry. Two
-// hard links are the same file too, but each is its own directory entry.
-func (applier *syncApplier) aliasOf(name string) (string, bool) {
+// hard links are the same file too, but each is its own directory entry. It
+// returns "" for no alias, and an error when it cannot tell, since deleting a
+// name it could not check might delete a synced entry.
+func (applier *syncApplier) aliasOf(name string) (string, error) {
 	seen, found := applier.folded[foldName(name)]
-	if !found || seen == name || !applier.sameFile(name, seen) || !applier.sameFile(filepath.Dir(name), filepath.Dir(seen)) {
-		return "", false
+	if !found || seen == name {
+		return "", nil
+	}
+	same, err := applier.sameFile(name, seen)
+	if err != nil || !same {
+		return "", err
+	}
+	if same, err = applier.sameFile(filepath.Dir(name), filepath.Dir(seen)); err != nil || !same {
+		return "", err
 	}
 	if filepath.Base(name) == filepath.Base(seen) {
 		// The same entry of one directory, reached through its aliases.
-		return seen, true
+		return seen, nil
 	}
 	directory, err := applier.root.Open(filepath.Dir(name))
 	if err != nil {
-		return "", false
+		return "", err
 	}
 	defer directory.Close()
-	entries, err := directory.ReadDir(-1)
+	names, err := directory.Readdirnames(-1)
 	if err != nil {
-		return "", false
+		return "", err
 	}
-	for _, entry := range entries {
-		if entry.Name() == filepath.Base(seen) {
-			// Its own entry beside name's: a hard link, not an alias.
-			for _, other := range entries {
-				if other.Name() == filepath.Base(name) {
-					return "", false
-				}
-			}
-		}
+	if slices.Contains(names, filepath.Base(name)) && slices.Contains(names, filepath.Base(seen)) {
+		// Each its own entry: hard links, not aliases.
+		return "", nil
 	}
-	return seen, true
+	return seen, nil
 }
 
-// sameFile reports whether two names under the root are one file.
-func (applier *syncApplier) sameFile(name, other string) bool {
-	nameInfo, nameErr := applier.root.Lstat(name)
-	otherInfo, otherErr := applier.root.Lstat(other)
-	return nameErr == nil && otherErr == nil && os.SameFile(nameInfo, otherInfo)
+// sameFile reports whether two names under the root are one file; a name
+// that does not exist is no file.
+func (applier *syncApplier) sameFile(name, other string) (bool, error) {
+	nameInfo, err := applier.root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	otherInfo, err := applier.root.Lstat(other)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return os.SameFile(nameInfo, otherInfo), nil
 }
 
 // foldName is name in lower case and Unicode normalization form C, so the
