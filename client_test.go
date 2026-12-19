@@ -675,6 +675,23 @@ func TestClientListOutboundIPsSendsFiltersAndDecodesGroups(t *testing.T) {
 	require.Equal(t, "c2", ips.NextCursor)
 }
 
+func TestClientListAPIKeysDecodesLastUsedOnlyForUsedKeys(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/api-keys", r.URL.Path)
+		require.Equal(t, http.MethodGet, r.Method)
+		w.Header().Set("Content-Type", "application/json")
+		_, err := io.WriteString(w, `[{"api_key_id":"key-used","ak":"ak-used","last_used_at":"2026-12-11T10:20:00Z"},{"api_key_id":"key-new","ak":"ak-new"}]`)
+		require.NoError(t, err)
+	}))
+	defer server.Close()
+
+	keys, err := newTestClient(t, server.URL).ListAPIKeys(context.Background())
+	require.NoError(t, err)
+	require.Len(t, keys, 2)
+	require.Equal(t, time.Date(2026, 12, 11, 10, 20, 0, 0, time.UTC), keys[0].LastUsedAt.UTC())
+	require.Nil(t, keys[1].LastUsedAt)
+}
+
 func TestClientDecodesBoxRuntimeCPUOnlyWhenTheHostMeasuredIt(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

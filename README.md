@@ -608,7 +608,8 @@ for _, group := range ips.Groups {
 
 To choose a Box's address directly, set its outbound IP affinity to a pool
 slot, counted from 0. It takes precedence over the project's label and applies
-from the Box's next start. `OutboundIPAddress.Slot` gives each listed
+from the Box's next start. `ProjectOutboundIPs.Slots` is the pool size, so
+the valid slots are 0 to `Slots-1`; `OutboundIPAddress.Slot` gives each listed
 address's slot. Run9 may replace the address of a slot, and a Box whose slot
 the pool no longer has uses its group's address; no address is guaranteed or
 reserved.
