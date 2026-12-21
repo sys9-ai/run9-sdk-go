@@ -505,6 +505,9 @@ type BoxView struct {
 	CurrentRuntimeNetworkMode BoxNetworkMode `json:"current_runtime_network_mode,omitempty"`
 	PendingShapeChange        bool           `json:"pending_shape_change"`
 	PendingNetworkModeChange  bool           `json:"pending_network_mode_change"`
+	// Interruptible is the box's create-time CreateBoxRequest.Interruptible;
+	// it never changes.
+	Interruptible bool `json:"interruptible"`
 	// OutboundIPAffinity is the outbound IP pool slot the Box prefers over its
 	// outbound IP group; nil when it has none. When the pool no longer has the
 	// slot, the Box uses its group and OutboundIP shows that address.

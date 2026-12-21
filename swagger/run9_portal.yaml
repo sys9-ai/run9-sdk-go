@@ -705,6 +705,11 @@ definitions:
         type: array
       file_access_url:
         type: string
+      interruptible:
+        description: |-
+          Interruptible is the create-time choice that the Box tolerates losing
+          its host; it never changes.
+        type: boolean
       labels:
         additionalProperties:
           type: string
