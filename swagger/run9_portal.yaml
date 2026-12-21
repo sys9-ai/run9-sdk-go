@@ -93,9 +93,10 @@ definitions:
       interruptible:
         description: |-
           Interruptible says the Box tolerates losing its host at any time. Run9 may then place it on cheaper
-          hosts the cloud can reclaim; where the region does not use them, the field has no effect. Losing that
-          host is an ordinary host loss: running execs end as `error` with `failure_code` `host_terminated`, and
-          the Box can start again. It cannot be changed after creation.
+          hosts the cloud can reclaim, or on hosts that carry only such Boxes; it never uses a pre-started host,
+          so a start may wait about a minute for a host to launch. Where the region uses neither, the field has
+          no effect. Losing its host is an ordinary host loss: running execs end as `error` with `failure_code`
+          `host_terminated`, and the Box can start again. It cannot be changed after creation.
         type: boolean
       labels:
         additionalProperties:

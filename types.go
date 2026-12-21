@@ -934,11 +934,13 @@ type CreateBoxRequest struct {
 	// Compare BoxView.CurrentHostID of both boxes to see where it started.
 	PreferSourceHost bool `json:"prefer_source_host,omitempty"`
 	// Interruptible says the box tolerates losing its host at any time. Run9
-	// may then place it on cheaper hosts the cloud can reclaim; where the
-	// region does not use them, it has no effect. Losing that host is an
-	// ordinary host loss: running execs end as error with failure code
-	// host_terminated, and the box can start again. It cannot be changed
-	// after creation. Set it only for boxes whose work can simply be rerun.
+	// may then place it on cheaper hosts the cloud can reclaim, or on hosts
+	// that carry only such boxes; it never uses a pre-started host, so a start
+	// may wait about a minute for a host to launch. Where the region uses
+	// neither, it has no effect. Losing its host is an ordinary host loss:
+	// running execs end as error with failure code host_terminated, and the
+	// box can start again. It cannot be changed after creation. Set it only
+	// for boxes whose work can simply be rerun.
 	Interruptible bool `json:"interruptible,omitempty"`
 }
 
