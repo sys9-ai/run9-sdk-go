@@ -90,6 +90,13 @@ definitions:
         type: string
       desired_shape:
         type: string
+      interruptible:
+        description: |-
+          Interruptible says the Box tolerates losing its host at any time. Run9 may then place it on cheaper
+          hosts the cloud can reclaim; where the region does not use them, the field has no effect. Losing that
+          host is an ordinary host loss: running execs end as `error` with `failure_code` `host_terminated`, and
+          the Box can start again. It cannot be changed after creation.
+        type: boolean
       labels:
         additionalProperties:
           type: string

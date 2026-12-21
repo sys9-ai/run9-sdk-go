@@ -29,6 +29,12 @@ type CreateBoxPayload struct {
 	// desired shape
 	DesiredShape string `json:"desired_shape,omitempty"`
 
+	// Interruptible says the Box tolerates losing its host at any time. Run9 may then place it on cheaper
+	// hosts the cloud can reclaim; where the region does not use them, the field has no effect. Losing that
+	// host is an ordinary host loss: running execs end as `error` with `failure_code` `host_terminated`, and
+	// the Box can start again. It cannot be changed after creation.
+	Interruptible bool `json:"interruptible,omitempty"`
+
 	// labels
 	Labels map[string]string `json:"labels,omitempty"`
 

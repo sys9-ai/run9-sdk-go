@@ -933,6 +933,13 @@ type CreateBoxRequest struct {
 	// is refused with HTTP 400 unless SourceSnapID is attached to a box.
 	// Compare BoxView.CurrentHostID of both boxes to see where it started.
 	PreferSourceHost bool `json:"prefer_source_host,omitempty"`
+	// Interruptible says the box tolerates losing its host at any time. Run9
+	// may then place it on cheaper hosts the cloud can reclaim; where the
+	// region does not use them, it has no effect. Losing that host is an
+	// ordinary host loss: running execs end as error with failure code
+	// host_terminated, and the box can start again. It cannot be changed
+	// after creation. Set it only for boxes whose work can simply be rerun.
+	Interruptible bool `json:"interruptible,omitempty"`
 }
 
 // CreateBoxFromSharedSnapRequest creates a box from a published shared snap.

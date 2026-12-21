@@ -858,6 +858,22 @@ func TestClientAsksToPreferTheSourceHost(t *testing.T) {
 	require.Equal(t, "fork", box.BoxID)
 }
 
+func TestClientCreatesAnInterruptibleBox(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.Equal(t, "/projects/default/workspace/boxes", r.URL.Path)
+		require.JSONEq(t, `{"desired_shape":"8c16g","interruptible":true}`, string(body))
+		writeJSONResponse(t, w, http.StatusCreated, BoxView{BoxID: "spare"})
+	}))
+	defer server.Close()
+	client := newProjectTestClient(t, server.URL, "default")
+
+	box, err := client.CreateBox(t.Context(), CreateBoxRequest{DesiredShape: "8c16g", Interruptible: true})
+	require.NoError(t, err)
+	require.Equal(t, "spare", box.BoxID)
+}
+
 func TestClientReportsRestoredVolumesAndErrorSnaps(t *testing.T) {
 	savedAt := time.Date(2026, 11, 9, 7, 0, 0, 0, time.UTC)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

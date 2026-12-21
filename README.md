@@ -150,6 +150,13 @@ fork, err := project.CreateBox(ctx, run9.CreateBoxRequest{
 })
 ```
 
+Set `Interruptible` on a Box whose work can simply be rerun, such as a
+disposable fork for a build. Run9 may then run it on cheaper hosts the cloud
+can reclaim at any time; where the region does not use them, it has no effect.
+Losing that host is an ordinary host loss: running execs end as `error` with
+failure code `host_terminated`, and the Box can start again. It cannot be
+changed after creation.
+
 `ListSnaps` defaults to detached Snaps; set `Attached` to a pointer to `true` to
 list the original Attached Snaps and Volumes instead.
 
