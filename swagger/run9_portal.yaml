@@ -4412,10 +4412,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'By default this endpoint returns `303 See Other` to the foreground
-        relay and includes the accepted exec id in `X-Run9-Exec-ID`. Set `X-Run9-Exec-Stream-Mode:
-        inline` to receive an `application/x-ndjson` event stream directly from portal-api
-        instead.'
+      description: Returns `303 See Other` to the foreground relay, which streams
+        the events as `application/x-ndjson`, and includes the accepted exec id in
+        `X-Run9-Exec-ID`.
       operationId: execBoxStream
       parameters:
       - description: Request body
@@ -4433,13 +4432,6 @@ paths:
         in: path
         name: id
         required: true
-        type: string
-      - description: Set to `inline` to stream NDJSON directly instead of receiving
-          a foreground relay redirect.
-        enum:
-        - inline
-        in: header
-        name: X-Run9-Exec-Stream-Mode
         type: string
       produces:
       - application/x-ndjson
