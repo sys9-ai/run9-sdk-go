@@ -41,6 +41,9 @@ const (
 
 	// APIBoxStateDeleted captures enum value "deleted"
 	APIBoxStateDeleted APIBoxState = "deleted"
+
+	// APIBoxStateSecurityDashFrozen captures enum value "security-frozen"
+	APIBoxStateSecurityDashFrozen APIBoxState = "security-frozen"
 )
 
 // for schema
@@ -48,7 +51,7 @@ var apiBoxStateEnum []any
 
 func init() {
 	var res []APIBoxState
-	if err := json.Unmarshal([]byte(`["ready","idle","running","error","deleted"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["ready","idle","running","error","deleted","security-frozen"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

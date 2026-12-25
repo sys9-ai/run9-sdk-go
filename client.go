@@ -57,6 +57,11 @@ const (
 	// ErrorCodeBoxCreateInProgress means an earlier create of the requested
 	// box_id has not settled yet; the same create may succeed later.
 	ErrorCodeBoxCreateInProgress = "box_create_in_progress"
+	// ErrorCodeBoxSecurityFrozen means Run9's operators locked the Box: its data
+	// is kept, but it cannot start, be read or be forked. Retrying fails until
+	// they unlock it. Such a Box is in BoxState "security-frozen" and can still
+	// be deleted.
+	ErrorCodeBoxSecurityFrozen = "box_security_frozen"
 	// ErrorCodeSourceSnapUnavailable means a source Snap (a Box's root or
 	// volume source, a fork or shared snap publish source) was deleted, so it
 	// cannot be used; retrying will not succeed.

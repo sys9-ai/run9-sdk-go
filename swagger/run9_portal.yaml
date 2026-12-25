@@ -648,6 +648,7 @@ definitions:
     - running
     - error
     - deleted
+    - security-frozen
     type: string
     x-enum-varnames:
     - BoxStateReady
@@ -655,6 +656,7 @@ definitions:
     - BoxStateRunning
     - BoxStateError
     - BoxStateDeleted
+    - BoxStateSecurityFrozen
   api.BoxStorage:
     properties:
       bytes:
@@ -4122,6 +4124,7 @@ paths:
         - idle
         - running
         - error
+        - security-frozen
         - deleted
         in: query
         name: state
