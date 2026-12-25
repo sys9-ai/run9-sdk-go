@@ -14,6 +14,9 @@ import (
 // swagger:model VerifyUserEmailPayload
 type VerifyUserEmailPayload struct {
 
+	// password
+	Password string `json:"password,omitempty"`
+
 	// token
 	Token string `json:"token,omitempty"`
 }

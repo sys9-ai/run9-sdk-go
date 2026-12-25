@@ -508,6 +508,8 @@ definitions:
     type: object
   VerifyUserEmailPayload:
     properties:
+      password:
+        type: string
       token:
         type: string
     type: object
@@ -2591,6 +2593,10 @@ paths:
             $ref: '#/definitions/api.SocialSignInResultView'
         "400":
           description: The request was invalid or could not be processed.
+          schema:
+            $ref: '#/definitions/Error'
+        "429":
+          description: Too many attempts; Retry-After says how many seconds to wait.
           schema:
             $ref: '#/definitions/Error'
       summary: Confirm a password to bind a social identity
@@ -5989,6 +5995,10 @@ paths:
           description: The request was invalid or could not be processed.
           schema:
             $ref: '#/definitions/Error'
+        "429":
+          description: Too many attempts; Retry-After says how many seconds to wait.
+          schema:
+            $ref: '#/definitions/Error'
       summary: Sign in with email and password
       tags:
       - Authentication
@@ -6019,6 +6029,10 @@ paths:
           description: The request was invalid or could not be processed.
           schema:
             $ref: '#/definitions/Error'
+        "429":
+          description: Too many attempts; Retry-After says how many seconds to wait.
+          schema:
+            $ref: '#/definitions/Error'
       summary: Register a new user
       tags:
       - Authentication
@@ -6045,7 +6059,11 @@ paths:
           description: The request was invalid or could not be processed.
           schema:
             $ref: '#/definitions/Error'
-      summary: Consume an email verification token
+        "429":
+          description: Too many attempts; Retry-After says how many seconds to wait.
+          schema:
+            $ref: '#/definitions/Error'
+      summary: Finish a registration with its email token and password
       tags:
       - Authentication
   /whoami:
