@@ -874,6 +874,23 @@ func TestClientCreatesAnInterruptibleBox(t *testing.T) {
 	require.Equal(t, "spare", box.BoxID)
 }
 
+func TestClientMakesABoxNoLongerInterruptible(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.Equal(t, "PATCH /projects/default/workspace/boxes/box-a", r.Method+" "+r.URL.Path)
+		require.JSONEq(t, `{"interruptible":false}`, string(body))
+		writeJSONResponse(t, w, http.StatusOK, BoxView{BoxID: "box-a"})
+	}))
+	defer server.Close()
+	client := newProjectTestClient(t, server.URL, "default")
+
+	interruptible := false
+	box, err := client.UpdateBox(t.Context(), "box-a", UpdateBoxRequest{Interruptible: &interruptible})
+	require.NoError(t, err)
+	require.False(t, box.Interruptible)
+}
+
 func TestClientReportsRestoredVolumesAndErrorSnaps(t *testing.T) {
 	savedAt := time.Date(2026, 11, 9, 7, 0, 0, 0, time.UTC)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

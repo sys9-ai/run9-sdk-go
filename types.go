@@ -505,8 +505,8 @@ type BoxView struct {
 	CurrentRuntimeNetworkMode BoxNetworkMode `json:"current_runtime_network_mode,omitempty"`
 	PendingShapeChange        bool           `json:"pending_shape_change"`
 	PendingNetworkModeChange  bool           `json:"pending_network_mode_change"`
-	// Interruptible is the box's create-time CreateBoxRequest.Interruptible;
-	// it never changes.
+	// Interruptible says the box tolerates losing its host; see
+	// [CreateBoxRequest.Interruptible]. A change applies from its next start.
 	Interruptible bool `json:"interruptible"`
 	// OutboundIPAffinity is the outbound IP pool slot the Box prefers over its
 	// outbound IP group; nil when it has none. When the pool no longer has the
@@ -942,8 +942,8 @@ type CreateBoxRequest struct {
 	// may wait about a minute for a host to launch. Where the region uses
 	// neither, it has no effect. Losing its host is an ordinary host loss:
 	// running execs end as error with failure code host_terminated, and the
-	// box can start again. It cannot be changed after creation. Set it only
-	// for boxes whose work can simply be rerun.
+	// box can start again. Set it only for boxes whose work can simply be
+	// rerun.
 	Interruptible bool `json:"interruptible,omitempty"`
 }
 
@@ -1069,6 +1069,9 @@ type UpdateBoxRequest struct {
 	// OutboundIPAffinity replaces the box's outbound IP pool slot from its
 	// next start when non-nil; [ClearOutboundIPAffinity] removes it.
 	OutboundIPAffinity *int `json:"outbound_ip_affinity,omitempty"`
+	// Interruptible replaces [CreateBoxRequest.Interruptible] from the box's
+	// next start when non-nil. A running box stays on its host.
+	Interruptible *bool `json:"interruptible,omitempty"`
 }
 
 // ClearOutboundIPAffinity is the [UpdateBoxRequest.OutboundIPAffinity] value

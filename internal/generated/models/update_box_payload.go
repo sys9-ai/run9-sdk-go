@@ -25,6 +25,10 @@ type UpdateBoxPayload struct {
 	// desired shape
 	DesiredShape *string `json:"desired_shape,omitempty"`
 
+	// Interruptible sets from the Box's next start whether it tolerates losing its host at any time, as on
+	// creation. A running Box stays on its host. Omit or null to keep it.
+	Interruptible *bool `json:"interruptible,omitempty"`
+
 	// labels
 	Labels *codegenpatch.StringMap `json:"labels,omitempty"`
 

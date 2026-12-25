@@ -73,8 +73,8 @@ type APIBoxView struct {
 	// file access url
 	FileAccessURL string `json:"file_access_url,omitempty"`
 
-	// Interruptible is the create-time choice that the Box tolerates losing
-	// its host; it never changes.
+	// Interruptible says the Box tolerates losing its host. A change applies
+	// from the Box's next start.
 	Interruptible bool `json:"interruptible,omitempty"`
 
 	// labels

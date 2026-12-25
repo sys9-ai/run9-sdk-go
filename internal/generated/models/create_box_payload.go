@@ -33,7 +33,7 @@ type CreateBoxPayload struct {
 	// hosts the cloud can reclaim, or on hosts that carry only such Boxes; it never uses a pre-started host,
 	// so a start may wait about a minute for a host to launch. Where the region uses neither, the field has
 	// no effect. Losing its host is an ordinary host loss: running execs end as `error` with `failure_code`
-	// `host_terminated`, and the Box can start again. It cannot be changed after creation.
+	// `host_terminated`, and the Box can start again.
 	Interruptible bool `json:"interruptible,omitempty"`
 
 	// labels
