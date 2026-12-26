@@ -82,6 +82,23 @@ definitions:
       no_expire:
         type: boolean
     type: object
+  CreateBoxFileAccessURLPayload:
+    properties:
+      deny:
+        description: |-
+          Deny lists paths below Folder, relative to it, that the URL shows in listings but does not read, such as
+          `.ssh` or `.config/gh`. Reading or listing one, or anything below it, answers 403, through a symbolic link
+          elsewhere too, and an archive leaves it out. One the Box does not have is fine. Name real paths: one that
+          is a symbolic link closes only that link, and one that passes through a symbolic link closes nothing.
+        items:
+          type: string
+        type: array
+      folder:
+        description: |-
+          Folder is the absolute Box directory the URL shows as its `/`. Nothing outside it can be read through
+          the URL: `..` stops at the folder, and a symbolic link resolves as if the folder were the root.
+        type: string
+    type: object
   CreateBoxPayload:
     properties:
       box_id:
@@ -604,6 +621,11 @@ definitions:
       code_verifier:
         type: string
       redirect_uri:
+        type: string
+    type: object
+  api.BoxFileAccessURLView:
+    properties:
+      file_access_url:
         type: string
     type: object
   api.BoxLabel:
@@ -4487,6 +4509,53 @@ paths:
       summary: Run a foreground command and stream its output
       tags:
       - Execs
+  /projects/{project_cid}/workspace/boxes/{id}/file-access-urls:
+    post:
+      consumes:
+      - application/json
+      description: Returns a read-only file access URL that reads one folder of the
+        Box, except the denied paths in it, and nothing outside it, whether the Box
+        runs or not; reading never starts it. Like the Box's own file access URL,
+        anyone holding it can use it until it expires after an hour.
+      operationId: createBoxFileAccessURL
+      parameters:
+      - description: Request body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/CreateBoxFileAccessURLPayload'
+      - description: Project handle (`project_cid`).
+        in: path
+        name: project_cid
+        required: true
+        type: string
+      - description: Resource identifier.
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: The file access URL.
+          schema:
+            $ref: '#/definitions/api.BoxFileAccessURLView'
+        "400":
+          description: The request was invalid or could not be processed.
+          schema:
+            $ref: '#/definitions/Error'
+        "401":
+          description: Missing or invalid credentials.
+          schema:
+            $ref: '#/definitions/Error'
+      security:
+      - BasicAuth: []
+      - SessionToken: []
+      summary: Create a file access URL for one folder of a box
+      tags:
+      - Boxes
   /projects/{project_cid}/workspace/boxes/{id}/files/download:
     get:
       description: Set `archive=tar` to download a tar archive. Otherwise portal-api

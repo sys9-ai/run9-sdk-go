@@ -1074,6 +1074,22 @@ type UpdateBoxRequest struct {
 	Interruptible *bool `json:"interruptible,omitempty"`
 }
 
+// BoxFileAccessRequest says what a URL from [Client.CreateBoxFileAccessURL]
+// reads.
+type BoxFileAccessRequest struct {
+	// Folder is the absolute box directory the URL shows as its "/". Nothing
+	// outside it can be read: ".." stops at the folder, and a symbolic link
+	// resolves as if the folder were the root.
+	Folder string
+	// Deny lists paths below Folder, relative to it, that show in listings but
+	// cannot be read, such as ".ssh" or ".config/gh". Reading or listing one, or
+	// anything below it, fails, through a symbolic link elsewhere too, and an
+	// archive leaves it out. One the box does not have is fine. Name real paths:
+	// one that is a symbolic link closes only that link, and one that passes
+	// through a symbolic link closes nothing.
+	Deny []string
+}
+
 // ClearOutboundIPAffinity is the [UpdateBoxRequest.OutboundIPAffinity] value
 // that removes a box's outbound IP affinity, returning it to its outbound IP
 // group.

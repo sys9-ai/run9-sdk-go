@@ -64,6 +64,12 @@ type ClientService interface {
 	// CreateBoxContext create a box.
 	CreateBoxContext(ctx context.Context, params *CreateBoxParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateBoxCreated, error)
 
+	// CreateBoxFileAccessURL create a file access URL for one folder of a box.
+	CreateBoxFileAccessURL(params *CreateBoxFileAccessURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateBoxFileAccessURLCreated, error)
+
+	// CreateBoxFileAccessURLContext create a file access URL for one folder of a box.
+	CreateBoxFileAccessURLContext(ctx context.Context, params *CreateBoxFileAccessURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateBoxFileAccessURLCreated, error)
+
 	// CreateBoxSecret create a box secret.
 	CreateBoxSecret(params *CreateBoxSecretParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateBoxSecretCreated, error)
 
@@ -189,6 +195,77 @@ func (a *Client) CreateBoxContext(ctx context.Context, params *CreateBoxParams, 
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for createBox: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+/*
+CreateBoxFileAccessURLcreates a file access URL for one folder of a box.
+
+Returns a read-only file access URL that reads one folder of the Box, except the denied paths in it, and nothing outside it, whether the Box runs or not; reading never starts it. Like the Box's own file access URL, anyone holding it can use it until it expires after an hour..
+
+This method does not support injected context.
+However, timeout and opentracing contexts are honored whenever enabled.
+
+If you need to pass a specific context, use [Client.CreateBoxFileAccessURLContext] instead.
+*/
+func (a *Client) CreateBoxFileAccessURL(params *CreateBoxFileAccessURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateBoxFileAccessURLCreated, error) {
+	var ctx context.Context
+	if params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.CreateBoxFileAccessURLContext(ctx, params, authInfo, opts...)
+}
+
+/*
+CreateBoxFileAccessURLContextcreates a file access URL for one folder of a box.
+
+Returns a read-only file access URL that reads one folder of the Box, except the denied paths in it, and nothing outside it, whether the Box runs or not; reading never starts it. Like the Box's own file access URL, anyone holding it can use it until it expires after an hour..
+
+Do not use the deprecated [CreateBoxFileAccessURLParams.Context] with this method: it would be ignored.
+*/
+func (a *Client) CreateBoxFileAccessURLContext(ctx context.Context, params *CreateBoxFileAccessURLParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CreateBoxFileAccessURLCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewCreateBoxFileAccessURLParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "createBoxFileAccessURL",
+		Method:             "POST",
+		PathPattern:        "/projects/{project_cid}/workspace/boxes/{id}/file-access-urls",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"https"},
+		Params:             params,
+		Reader:             &CreateBoxFileAccessURLReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*CreateBoxFileAccessURLCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for createBoxFileAccessURL: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

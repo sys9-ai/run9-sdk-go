@@ -223,7 +223,10 @@ func (c *Client) SnapFileSystem(ctx context.Context, snapID string) (*FileSystem
 // access URL, for a caller that holds such a URL but no Run9 credentials,
 // such as a service that hands its users one Box's files. resolve returns a
 // current URL; it is called now, and again whenever the gateway reports the
-// URL expired. The URL reads the whole Box or Snap, so no error names it.
+// URL expired. The URL reads files without credentials, so no error names it.
+//
+// A URL from [Client.CreateBoxFileAccessURL] already fixes the root, so RootedAt
+// a directory of its FileSystem fails every read.
 func OpenFileSystem(ctx context.Context, resolve func(context.Context) (string, error)) (*FileSystem, error) {
 	return resolveFileSystem(ctx, &http.Client{}, resolve)
 }

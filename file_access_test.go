@@ -105,6 +105,22 @@ func TestBoxFileSystemRenewsExpiredURLOnce(t *testing.T) {
 	require.Equal(t, int64(2), boxLookups.Load())
 }
 
+func TestCreateBoxFileAccessURLSendsItsLimits(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, http.MethodPost, r.Method)
+		require.Equal(t, "/projects/default/workspace/boxes/box-a/file-access-urls", r.URL.Path)
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"folder":"/home/dev","deny":[".ssh",".config/gh"]}`, string(body))
+		writeJSONResponse(t, w, http.StatusCreated, map[string]string{"file_access_url": "https://files.test/signed/"})
+	}))
+	defer server.Close()
+
+	accessURL, err := newProjectTestClient(t, server.URL, "default").CreateBoxFileAccessURL(t.Context(), "box-a", BoxFileAccessRequest{Folder: "/home/dev", Deny: []string{".ssh", ".config/gh"}})
+	require.NoError(t, err)
+	require.Equal(t, "https://files.test/signed/", accessURL)
+}
+
 func TestFileSystemReportsURLThatStaysExpired(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "file access URL expired", http.StatusGone)

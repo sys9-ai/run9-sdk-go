@@ -59,6 +59,7 @@ operations=(
   getBox
   updateBox
   deleteBox
+  createBoxFileAccessURL
   stopBox
   listBoxSecrets
   createBoxSecret

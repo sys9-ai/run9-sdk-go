@@ -200,6 +200,21 @@ func (c *Client) GetBox(ctx context.Context, boxID string) (BoxView, error) {
 	})
 }
 
+// CreateBoxFileAccessURL returns a file access URL that reads only the part of a
+// box req names, whether the box runs or not. It can go to someone who may read
+// that part and nothing else, who opens it with [OpenFileSystem]. Like every
+// file access URL it lasts an hour and cannot be revoked before.
+func (c *Client) CreateBoxFileAccessURL(ctx context.Context, boxID string, req BoxFileAccessRequest) (string, error) {
+	view, err := projectGeneratedResult[genmodels.APIBoxFileAccessURLView](c, func(projectCID string) (any, error) {
+		return c.portal.Boxes.CreateBoxFileAccessURLContext(ctx, &boxes.CreateBoxFileAccessURLParams{
+			ID:         strings.TrimSpace(boxID),
+			ProjectCid: projectCID,
+			Request:    &genmodels.CreateBoxFileAccessURLPayload{Folder: req.Folder, Deny: req.Deny},
+		}, c.auth)
+	})
+	return view.FileAccessURL, err
+}
+
 // StopBox requests a graceful stop for one box.
 // It finalizes and retains the Attached Snap and all Volumes for subsequent execution.
 func (c *Client) StopBox(ctx context.Context, boxID string) (BoxView, error) {

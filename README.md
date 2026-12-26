@@ -320,6 +320,17 @@ Use `project.SnapFileSystem(ctx, snapID)` for the same operations on a snap. A d
 
 `OpenFileSystem(ctx, resolve)` opens the same filesystem for a caller that holds a Box's or Snap's file access URL but no Run9 credentials, such as a service that hands its users one Box's files: `resolve` returns a current URL, and is called again when the gateway reports it expired. No error names the URL.
 
+`CreateBoxFileAccessURL(ctx, boxID, request)` returns such a URL that reads only one folder of a Box, running or stopped, to hand to someone who may read nothing else. Nothing outside the folder can be read, through `..` or a link either. The paths in `Deny`, relative to the folder, show in listings but cannot be read: reading or listing one, or anything below it, fails, through a link elsewhere too, and an archive or `Sync` leaves it out. Name real paths: one that is a symbolic link closes only that link, and one that passes through a symbolic link closes nothing. A copy or hard link elsewhere in the folder stays readable. The folder is the `FileSystem`'s `/`, so `RootedAt` does not apply. Like every file access URL it lasts an hour and cannot be revoked before.
+
+```go
+files, err := run9.OpenFileSystem(ctx, func(ctx context.Context) (string, error) {
+	return project.CreateBoxFileAccessURL(ctx, "devbox", run9.BoxFileAccessRequest{
+		Folder: "/home/dev",
+		Deny:   []string{".ssh", ".aws", ".netrc", ".config/gh"},
+	})
+})
+```
+
 `FileEntry.Mode` and `FileInfo.Mode` report the permission bits the guest sees, including a `chmod` made inside the Box, as an `os.FileMode` that `os.Chmod` applies unchanged; preserve them when copying files out, for example to keep build outputs executable. Zero means the gateway did not report a mode.
 
 Run one foreground exec and stream its output:
