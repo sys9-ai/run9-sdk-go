@@ -736,6 +736,9 @@ definitions:
           type: string
         type: array
       file_access_url:
+        description: |-
+          FileAccessURL reads all files of the Box without credentials until it
+          expires, so only getBox returns it.
         type: string
       interruptible:
         description: |-
@@ -1909,7 +1912,8 @@ definitions:
         description: |-
           FileAccessURL reads a detached Snap or Volume from its own filesystem root.
           Volume reads exclude the Box Root and other mounts. The original root
-          Attached Snap retains the owning Box's composed filesystem view.
+          Attached Snap retains the owning Box's composed filesystem view. Anyone
+          with the URL can read until it expires, so only getSnap returns it.
         type: string
       inuse_reason:
         $ref: '#/definitions/api.SnapInUseReason'
@@ -4269,6 +4273,8 @@ paths:
       tags:
       - Boxes
     get:
+      description: Returns one box with a new `file_access_url`. No other call that
+        returns a box includes this URL.
       operationId: getBox
       parameters:
       - description: Project handle (`project_cid`).
@@ -5617,6 +5623,8 @@ paths:
       tags:
       - Snaps
     get:
+      description: Returns one snap with a new `file_access_url`. No other call that
+        returns a snap includes this URL.
       operationId: getSnap
       parameters:
       - description: Project handle (`project_cid`).

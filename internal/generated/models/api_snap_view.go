@@ -39,7 +39,8 @@ type APISnapView struct {
 
 	// FileAccessURL reads a detached Snap or Volume from its own filesystem root.
 	// Volume reads exclude the Box Root and other mounts. The original root
-	// Attached Snap retains the owning Box's composed filesystem view.
+	// Attached Snap retains the owning Box's composed filesystem view. Anyone
+	// with the URL can read until it expires, so only getSnap returns it.
 	FileAccessURL string `json:"file_access_url,omitempty"`
 
 	// inuse reason

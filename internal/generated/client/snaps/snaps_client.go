@@ -238,6 +238,8 @@ func (a *Client) ForkSnapContext(ctx context.Context, params *ForkSnapParams, au
 /*
 GetSnapgets a snap.
 
+Returns one snap with a new `file_access_url`. No other call that returns a snap includes this URL..
+
 This method does not support injected context.
 However, timeout and opentracing contexts are honored whenever enabled.
 
@@ -256,6 +258,8 @@ func (a *Client) GetSnap(params *GetSnapParams, authInfo runtime.ClientAuthInfoW
 
 /*
 GetSnapContextgets a snap.
+
+Returns one snap with a new `file_access_url`. No other call that returns a snap includes this URL..
 
 Do not use the deprecated [GetSnapParams.Context] with this method: it would be ignored.
 */

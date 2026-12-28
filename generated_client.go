@@ -30,7 +30,7 @@ func newGeneratedPortal(baseURL string, creds Credentials) (*genclient.Run9Porta
 		basePath = "/"
 	}
 
-	httpClient := &http.Client{Transport: failureTransport{next: http.DefaultTransport}}
+	httpClient := &http.Client{Transport: failureTransport{next: versionTransport{next: http.DefaultTransport}}}
 	transport := httptransport.NewWithClient(parsed.Host, basePath, []string{parsed.Scheme}, httpClient)
 	auth := httptransport.BasicAuth(creds.AK, creds.SK)
 	transport.Consumers[runtime.JSONMime] = nonEmptyResponseConsumer(transport.Consumers[runtime.JSONMime])

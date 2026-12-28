@@ -70,7 +70,8 @@ type APIBoxView struct {
 	// one of its Snaps is.
 	ErrorSnapIds []string `json:"error_snap_ids"`
 
-	// file access url
+	// FileAccessURL reads all files of the Box without credentials until it
+	// expires, so only getBox returns it.
 	FileAccessURL string `json:"file_access_url,omitempty"`
 
 	// Interruptible says the Box tolerates losing its host. A change applies

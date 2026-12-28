@@ -942,3 +942,19 @@ func TestClientReportsAProxyFailurePageAsAPIError(t *testing.T) {
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
 }
+
+func TestClientSendsItsVersion(t *testing.T) {
+	var userAgents []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userAgents = append(userAgents, r.UserAgent())
+		writeJSONResponse(t, w, http.StatusOK, BoxView{BoxID: "box-a"})
+	}))
+	defer server.Close()
+	client := newProjectTestClient(t, server.URL, "default")
+
+	_, err := client.GetBox(t.Context(), "box-a")
+	require.NoError(t, err)
+	require.NoError(t, client.doWorkspace(t.Context(), http.MethodGet, "/boxes/box-a", requestOptions{}))
+
+	require.Equal(t, []string{"run9-sdk-go/devel", "run9-sdk-go/devel"}, userAgents)
+}

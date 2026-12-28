@@ -119,7 +119,7 @@ func NewClient(endpoint string, creds Credentials) (*Client, error) {
 	if strings.TrimSpace(creds.SK) == "" {
 		return nil, errors.New("missing run9 secret key")
 	}
-	httpClient := &http.Client{}
+	httpClient := &http.Client{Transport: versionTransport{next: http.DefaultTransport}}
 	trimmedCreds := Credentials{
 		AK: strings.TrimSpace(creds.AK),
 		SK: strings.TrimSpace(creds.SK),

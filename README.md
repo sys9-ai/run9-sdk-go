@@ -240,13 +240,14 @@ box, err := project.CreateBox(ctx, run9.CreateBoxRequest{
 	SourceImageRef: "public.ecr.aws/docker/library/alpine:3.20",
 })
 if err == nil {
-	log.Printf("browse box files at %s", box.FileAccessURL)
+	log.Printf("created %s", box.BoxID)
 }
 ```
 
-`FileAccessURL` reads files without credentials, so treat it as a secret. It
-expires one hour after the view was loaded; load the Box or Snap again for a
-new one.
+`GetBox` and `GetSnap` return a `FileAccessURL`, which reads all files of that
+Box or Snap without credentials for one hour. Treat it as a secret and keep it
+out of logs. Lists, creates, forks and changes return views without it; call
+`GetBox` or `GetSnap` when you need one.
 
 Resolve a reusable read-only filesystem and stream files without transfer jobs:
 

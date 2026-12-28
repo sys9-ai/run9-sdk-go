@@ -471,8 +471,8 @@ type ListBoxesRequest struct {
 }
 
 // BoxView describes one box. FileAccessURL reads its filesystem without
-// credentials and expires one hour after this view was loaded; BoxFileSystem
-// renews it automatically.
+// credentials, so only GetBox returns it; it expires one hour after that call.
+// BoxFileSystem loads and renews it automatically.
 type BoxView struct {
 	// StorageGeneration identifies the root Snap's storage format.
 	StorageGeneration StorageGeneration `json:"storage_generation,omitempty"`
@@ -573,8 +573,9 @@ type BoxRuntimeCPU struct {
 
 // SnapView describes one snap. FileAccessURL reads a detached Snap's immutable
 // filesystem or a Volume's own filesystem. The original root Attached Snap
-// retains the owning Box's composed filesystem view. Like BoxView's, the URL
-// expires one hour after this view was loaded; SnapFileSystem renews it.
+// retains the owning Box's composed filesystem view. Like BoxView's, only the
+// single read, GetSnap, returns the URL, and it expires one hour later;
+// SnapFileSystem loads and renews it.
 type SnapView struct {
 	// StorageGeneration identifies this Snap's storage format.
 	StorageGeneration StorageGeneration `json:"storage_generation,omitempty"`

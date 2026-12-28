@@ -477,6 +477,8 @@ func (a *Client) DeleteBoxSecretContext(ctx context.Context, params *DeleteBoxSe
 /*
 GetBoxgets a box.
 
+Returns one box with a new `file_access_url`. No other call that returns a box includes this URL..
+
 This method does not support injected context.
 However, timeout and opentracing contexts are honored whenever enabled.
 
@@ -495,6 +497,8 @@ func (a *Client) GetBox(params *GetBoxParams, authInfo runtime.ClientAuthInfoWri
 
 /*
 GetBoxContextgets a box.
+
+Returns one box with a new `file_access_url`. No other call that returns a box includes this URL..
 
 Do not use the deprecated [GetBoxParams.Context] with this method: it would be ignored.
 */
