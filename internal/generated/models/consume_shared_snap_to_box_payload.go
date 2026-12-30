@@ -28,6 +28,12 @@ type ConsumeSharedSnapToBoxPayload struct {
 	// desired shape
 	DesiredShape string `json:"desired_shape,omitempty"`
 
+	// EphemeralVolumes are directories on the local disk of the Box's host. They are empty after every start of
+	// the Box, and after it moves to another host, which can happen while its commands run. A Box has at most 9
+	// volumes and ephemeral volumes together. Ephemeral ones need a gen2 Root and gen2 volumes.
+	// Max Items: 9
+	EphemeralVolumes []*APIEphemeralVolume `json:"ephemeral_volumes,omitempty"`
+
 	// labels
 	Labels map[string]string `json:"labels,omitempty"`
 
@@ -52,6 +58,10 @@ type ConsumeSharedSnapToBoxPayload struct {
 func (m *ConsumeSharedSnapToBoxPayload) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateEphemeralVolumes(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateNetworkMode(formats); err != nil {
 		res = append(res, err)
 	}
@@ -63,6 +73,42 @@ func (m *ConsumeSharedSnapToBoxPayload) Validate(formats strfmt.Registry) error 
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ConsumeSharedSnapToBoxPayload) validateEphemeralVolumes(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.EphemeralVolumes) { // not required
+		return nil
+	}
+
+	iEphemeralVolumesSize := int64(len(m.EphemeralVolumes))
+
+	if err := validate.MaxItems("ephemeral_volumes", "body", iEphemeralVolumesSize, 9); err != nil {
+		return err
+	}
+
+	for i := 0; i < len(m.EphemeralVolumes); i++ {
+		if typeutils.IsZero(m.EphemeralVolumes[i]) { // not required
+			continue
+		}
+
+		if m.EphemeralVolumes[i] != nil {
+			if err := m.EphemeralVolumes[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -127,6 +173,10 @@ func (m *ConsumeSharedSnapToBoxPayload) validateVolumes(formats strfmt.Registry)
 func (m *ConsumeSharedSnapToBoxPayload) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateEphemeralVolumes(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateNetworkMode(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -138,6 +188,35 @@ func (m *ConsumeSharedSnapToBoxPayload) ContextValidate(ctx context.Context, for
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ConsumeSharedSnapToBoxPayload) contextValidateEphemeralVolumes(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.EphemeralVolumes); i++ {
+
+		if m.EphemeralVolumes[i] != nil {
+
+			if typeutils.IsZero(m.EphemeralVolumes[i]) { // not required
+				return nil
+			}
+
+			if err := m.EphemeralVolumes[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

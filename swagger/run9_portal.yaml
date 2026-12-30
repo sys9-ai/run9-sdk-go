@@ -40,6 +40,16 @@ definitions:
         type: string
       desired_shape:
         type: string
+      ephemeral_volumes:
+        description: |-
+          EphemeralVolumes are directories on the local disk of the Box's host. They are empty after every start of
+          the Box, and after it moves to another host, which can happen while its commands run. A Box has at most 9
+          volumes and ephemeral volumes together. Ephemeral ones need a gen2 Root and gen2 volumes.
+        items:
+          $ref: '#/definitions/api.EphemeralVolume'
+        maxItems: 9
+        type: array
+        x-omitempty: true
       labels:
         additionalProperties:
           type: string
@@ -107,6 +117,16 @@ definitions:
         type: string
       desired_shape:
         type: string
+      ephemeral_volumes:
+        description: |-
+          EphemeralVolumes are directories on the local disk of the Box's host. They are empty after every start of
+          the Box, and after it moves to another host, which can happen while its commands run. A Box has at most 9
+          volumes and ephemeral volumes together. Ephemeral ones need a gen2 Root and gen2 volumes.
+        items:
+          $ref: '#/definitions/api.EphemeralVolume'
+        maxItems: 9
+        type: array
+        x-omitempty: true
       interruptible:
         description: |-
           Interruptible says the Box tolerates losing its host at any time. Run9 may then place it on cheaper
@@ -727,6 +747,13 @@ definitions:
         type: string
       desired_shape:
         type: string
+      ephemeral_volumes:
+        description: EphemeralVolumes are as they were given at creation, and fixed
+          since then.
+        items:
+          $ref: '#/definitions/api.EphemeralVolume'
+        type: array
+        x-omitempty: true
       error_snap_ids:
         description: |-
           ErrorSnapIDs lists this Box's own Snaps (box_snap_id and Volume Snaps)
@@ -920,6 +947,28 @@ definitions:
         type: string
       status:
         type: string
+    type: object
+  api.EphemeralVolume:
+    properties:
+      initial_permissions:
+        allOf:
+        - $ref: '#/definitions/api.VolumeInitialPermissions'
+        description: InitialPermissions sets the top directory each time the volume
+          is made anew.
+        x-nullable: true
+      mount_path:
+        description: |-
+          MountPath follows the rules of VolumeConfig.MountPath, and must not overlap
+          the mount of a Volume either.
+        example: /cache
+        type: string
+      size_gib:
+        description: |-
+          SizeGiB is the size in GiB, at least 1. The ephemeral volumes of a Box
+          together have at most twice the memory of its shape.
+        example: 4
+        minimum: 1
+        type: integer
     type: object
   api.ExecMode:
     enum:

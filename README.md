@@ -85,7 +85,7 @@ box, err := client.WithProject("default").CreateBox(ctx, run9.CreateBoxRequest{
     SourceImageRef: "alpine:3.20",
     Volumes: []run9.VolumeConfig{
         {MountPath: "/state"},
-        {MountPath: "/cache"},
+        {MountPath: "/workspace"},
     },
 })
 ```
@@ -97,7 +97,8 @@ again to receive fresh empty Volumes. The disks and mounts cannot be changed
 after creation. Mount paths must be distinct and must not nest inside one another.
 
 `Volumes` is optional: omit it or use an empty slice to create no Volumes. A Box
-supports at most nine Volumes in either Normal or Managed networking. Paths are
+supports at most nine Volumes, counting [ephemeral ones](#ephemeral-volumes), in
+either Normal or Managed networking. Paths are
 Linux paths inside the Box, not directories on the caller's machine. Use a
 canonical absolute path such as `/state`, with no trailing slash or `.` / `..`
 components. Symlinks and runtime-managed paths are rejected by the server.
@@ -421,6 +422,41 @@ if err := result.WriteMergedOutput(os.Stdout, os.Stderr); err != nil {
 	return err
 }
 ```
+
+### Ephemeral volumes
+
+An `EphemeralVolume` is a directory on the local disk of the Box's host, for data
+that can be made again: package caches, build output, a read cache. It is never
+uploaded, has no Snap, and is included in the price of the Box's shape.
+
+```go
+box, err := client.WithProject("default").CreateBox(ctx, run9.CreateBoxRequest{
+    SourceImageRef: "alpine:3.20",
+    DesiredShape:   "4c8g",
+    EphemeralVolumes: []run9.EphemeralVolume{{
+        MountPath:          "/cache",
+        SizeGiB:            16,
+        InitialPermissions: &run9.VolumeInitialPermissions{UID: 1000, GID: 1000, Mode: "0700"},
+    }},
+})
+```
+
+- It is empty after every start of the Box, and after the Box moves to another
+  host. A move can happen at any time, while commands run. A file, working
+  directory or bind mount from before the move returns I/O errors for good, and
+  access to a file mapped into memory can end the program with `SIGBUS`. Opening
+  the path again reaches the empty volume.
+- `InitialPermissions` applies each time the volume is made anew, so a program
+  that is not root can go on writing after a move. An executable
+  `/etc/run9_on_move.sh` in the Box runs once after each move, for anything else.
+- Together, the ephemeral volumes of a Box have at most twice the memory of its
+  shape: 4 GiB for `1c2g`, 16 GiB for `4c8g`, 64 GiB for `8c32g`. With Volumes, a
+  Box has at most nine. Mount paths follow the rules of Volumes.
+- The Root and every Volume must be Generation 2.
+- Forks do not include them, and `SnapIDAtMount` returns an error. `BoxFileSystem`
+  shows an empty directory at the path, so do not mirror it with `Sync`.
+- Commands, `UploadArchive` and `DownloadArchive` reach the volume while the Box
+  runs. An upload into it is refused while the Box is stopped.
 
 ## API Surface
 

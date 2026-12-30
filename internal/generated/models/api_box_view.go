@@ -65,6 +65,9 @@ type APIBoxView struct {
 	// desired shape
 	DesiredShape string `json:"desired_shape,omitempty"`
 
+	// EphemeralVolumes are as they were given at creation, and fixed since then.
+	EphemeralVolumes []*APIEphemeralVolume `json:"ephemeral_volumes,omitempty"`
+
 	// ErrorSnapIDs lists this Box's own Snaps (box_snap_id and Volume Snaps)
 	// that are in error when State is error. A Box is in error only because
 	// one of its Snaps is.
@@ -149,6 +152,10 @@ func (m *APIBoxView) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateEphemeralVolumes(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLatestExec(formats); err != nil {
 		res = append(res, err)
 	}
@@ -218,6 +225,36 @@ func (m *APIBoxView) validateCurrentRuntimeNetworkMode(formats strfmt.Registry) 
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+func (m *APIBoxView) validateEphemeralVolumes(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.EphemeralVolumes) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.EphemeralVolumes); i++ {
+		if typeutils.IsZero(m.EphemeralVolumes[i]) { // not required
+			continue
+		}
+
+		if m.EphemeralVolumes[i] != nil {
+			if err := m.EphemeralVolumes[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
@@ -395,6 +432,10 @@ func (m *APIBoxView) ContextValidate(ctx context.Context, formats strfmt.Registr
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateEphemeralVolumes(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateLatestExec(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -463,6 +504,35 @@ func (m *APIBoxView) contextValidateCurrentRuntimeNetworkMode(ctx context.Contex
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+func (m *APIBoxView) contextValidateEphemeralVolumes(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.EphemeralVolumes); i++ {
+
+		if m.EphemeralVolumes[i] != nil {
+
+			if typeutils.IsZero(m.EphemeralVolumes[i]) { // not required
+				return nil
+			}
+
+			if err := m.EphemeralVolumes[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("ephemeral_volumes" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil

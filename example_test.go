@@ -30,6 +30,29 @@ func ExampleClient_CreateBox() {
 	log.Printf("Box %s has persistent Volumes %v", box.BoxID, box.Volumes)
 }
 
+func ExampleClient_CreateBox_ephemeralVolume() {
+	client, err := run9.NewClient("https://api.run.sys9.ai", run9.Credentials{AK: "ak-example", SK: "sk-example"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	// /workspace is kept. /cache is on the host's local disk: it is empty after
+	// every start and after a move to another host.
+	box, err := client.WithProject("default").CreateBox(context.Background(), run9.CreateBoxRequest{
+		SourceImageRef: "alpine:3.20",
+		DesiredShape:   "4c8g",
+		Volumes:        []run9.VolumeConfig{{MountPath: "/workspace"}},
+		EphemeralVolumes: []run9.EphemeralVolume{{
+			MountPath:          "/cache",
+			SizeGiB:            16,
+			InitialPermissions: &run9.VolumeInitialPermissions{UID: 1000, GID: 1000, Mode: "0700"},
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("Box %s has ephemeral volumes %v", box.BoxID, box.EphemeralVolumes)
+}
+
 func ExampleClient_CreateBox_onlineVolumes() {
 	client, err := run9.NewClient("https://api.run.sys9.ai", run9.Credentials{AK: "ak-example", SK: "sk-example"})
 	if err != nil {

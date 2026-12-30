@@ -341,6 +341,37 @@ func TestClientCreateBoxFromSharedSnapUsesWorkspaceRoute(t *testing.T) {
 	require.Equal(t, "/state", view.Volumes[0].MountPath)
 }
 
+func TestClientCreatesBoxesWithEphemeralVolumes(t *testing.T) {
+	volumes := []EphemeralVolume{
+		{MountPath: "/cache", SizeGiB: 16, InitialPermissions: &VolumeInitialPermissions{UID: 1000, GID: 1000, Mode: "0700"}},
+		{MountPath: "/build", SizeGiB: 1},
+	}
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"desired_shape":"8c16g","ephemeral_volumes":[
+			{"mount_path":"/cache","size_gib":16,"initial_permissions":{"uid":1000,"gid":1000,"mode":"0700"}},
+			{"mount_path":"/build","size_gib":1}
+		]}`, string(body))
+		writeJSONResponse(t, w, http.StatusCreated, BoxView{BoxID: "box-1", EphemeralVolumes: volumes})
+	}))
+	defer server.Close()
+	client := newProjectTestClient(t, server.URL, "default")
+
+	box, err := client.CreateBox(t.Context(), CreateBoxRequest{DesiredShape: "8c16g", EphemeralVolumes: volumes})
+	require.NoError(t, err)
+	require.Equal(t, volumes, box.EphemeralVolumes)
+	box, err = client.CreateBoxFromSharedSnap(t.Context(), "python-dev", CreateBoxFromSharedSnapRequest{DesiredShape: "8c16g", EphemeralVolumes: volumes})
+	require.NoError(t, err)
+	require.Equal(t, volumes, box.EphemeralVolumes)
+	require.Equal(t, []string{
+		"/projects/default/workspace/boxes",
+		"/projects/default/workspace/shared-snaps/python-dev/boxes",
+	}, paths)
+}
+
 func TestClientListExecsIncludesExtendedFilters(t *testing.T) {
 	acceptedAfter := time.Unix(1_700_000_000, 123_456_789).UTC()
 	acceptedBefore := time.Unix(1_700_000_000, 987_654_321).UTC()

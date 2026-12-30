@@ -494,6 +494,9 @@ type BoxView struct {
 	// Volumes lists the fixed Box-owned Snap mounts; empty means none.
 	// It describes configuration, not whether a runtime is currently mounted.
 	Volumes []VolumeView `json:"volumes,omitempty"`
+	// EphemeralVolumes lists the Box's ephemeral volumes as they were given at
+	// creation; empty means none. They have no Snap.
+	EphemeralVolumes []EphemeralVolume `json:"ephemeral_volumes,omitempty"`
 	// Storage is nil for a deleted Box, and for an older Box none of whose
 	// disks Run9 has counted or measured yet.
 	Storage                   *BoxStorage    `json:"storage,omitempty"`
@@ -882,7 +885,8 @@ type VolumeConfig struct {
 	InitialPermissions *VolumeInitialPermissions `json:"initial_permissions,omitempty"`
 }
 
-// VolumeInitialPermissions sets guest ownership and mode once at creation.
+// VolumeInitialPermissions sets guest ownership and mode of a new file system's
+// top directory. A Volume gets them once, at creation.
 // It does not resolve image user names or recursively change existing files.
 type VolumeInitialPermissions struct {
 	// UID is the guest owner, from 0 through 4294967294; zero means guest root.
@@ -891,6 +895,30 @@ type VolumeInitialPermissions struct {
 	GID uint32 `json:"gid"`
 	// Mode is three or four octal digits, 0000 through 7777. Empty means 0755.
 	Mode string `json:"mode,omitempty"`
+}
+
+// EphemeralVolume is a directory of a Box on the local disk of its host, for
+// data that can be made again: caches and build output. It is never uploaded
+// and has no Snap, so [BoxView.SnapIDAtMount] fails for it and no Fork includes
+// it. The price of the Box's shape includes it.
+//
+// It is empty after every start of the Box. It is also empty after the Box
+// moves to another host, which can happen at any time while commands run: a
+// file, working directory or bind mount from before then returns I/O errors for
+// good, access to a file mapped into memory can end the program with SIGBUS, and
+// opening the path again reaches the empty volume. The executable
+// /etc/run9_on_move.sh in the Box, if there is one, runs after each move.
+type EphemeralVolume struct {
+	// MountPath follows the rules of [VolumeConfig.MountPath]. It must not
+	// overlap the mount path of a Volume or of another ephemeral volume.
+	MountPath string `json:"mount_path"`
+	// SizeGiB is the size in GiB, at least 1. All ephemeral volumes of a Box
+	// together have at most twice the memory of its shape: 4 GiB for 1c2g.
+	SizeGiB uint32 `json:"size_gib"`
+	// InitialPermissions sets owner and mode of the top directory each time the
+	// volume is made anew: at every start and after every move. Nil means guest
+	// root and 0755.
+	InitialPermissions *VolumeInitialPermissions `json:"initial_permissions,omitempty"`
 }
 
 // CreateBoxRequest creates a new box from an image or snap.
@@ -902,6 +930,11 @@ type CreateBoxRequest struct {
 	// Volumes creates up to nine independent empty Volumes. Omit to create none.
 	// Mount paths must not overlap, including ancestor/descendant paths.
 	Volumes []VolumeConfig `json:"volumes,omitempty"`
+	// EphemeralVolumes gives the Box directories that are empty after every start
+	// and after a move to another host. Omit to create none. Volumes and
+	// ephemeral volumes together are at most nine. They need a Generation 2 Root
+	// and Generation 2 Volumes.
+	EphemeralVolumes []EphemeralVolume `json:"ephemeral_volumes,omitempty"`
 	// BoxID requests one specific box identifier. When empty, the control plane generates one.
 	BoxID string `json:"box_id,omitempty"`
 	// DesiredShape requests the compute shape for the box.
@@ -953,6 +986,9 @@ type CreateBoxFromSharedSnapRequest struct {
 	// Volumes creates independent empty Volumes, not inherited from the shared
 	// snap. Rules match CreateBoxRequest.Volumes, including latest versions.
 	Volumes []VolumeConfig `json:"volumes,omitempty"`
+	// EphemeralVolumes follows CreateBoxRequest.EphemeralVolumes. A shared snap
+	// never includes any.
+	EphemeralVolumes []EphemeralVolume `json:"ephemeral_volumes,omitempty"`
 	// Version selects one published version. When nil, the latest version is used.
 	Version *int `json:"version,omitempty"`
 	// BoxID requests one specific box identifier. When empty, the control plane generates one.
